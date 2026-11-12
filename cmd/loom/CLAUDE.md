@@ -30,8 +30,10 @@
 - **`tope_tokens_tarea` (`topeTarea`) se siembra con `budget.GastoDeTarea`:** cuenta la vida entera de la tarea, no solo esta corrida.
 - **El revisor corre con `Effort: "low"` y el modelo `media`:** corre en cada intento verde.
 - **El revisor visual usa el rol `revisor_visual` o el modelo `media`, nunca el pesado por defecto (`revisorVisualPara`):** si no ve imágenes (`veImagenes`), otro peso que vea o nil con aviso. Las capturas repetidas byte a byte salen (`capturas.SinRepetir`) y el prompt dice cuáles no pedir. Solo corre en la última tarea de interfaz de su cadena (`ultimaDeUI`) y recibe las reglas del spec (`Notas.Reglas`).
+- **Sin pantalla que juzgar no hay revisión visual (`soloLogin` en `visual.go`):** si tras `SinRepetir` solo queda una pantalla por tamaño, se avisa y se aprueba; es fallo del entorno, no del agente.
 - **Un proveedor caído (`outcome.Infra`) sigue el mismo camino que sin saldo:** relevo o pendiente con `estadoSinSaldo`, nunca detenida.
 - **Sin saldo en un proveedor, la tarea sigue con el modelo más barato de otro (`relevo`, `agotados`, `proveedorDe`):** en opencode el proveedor es lo que va antes de la barra. Las tareas siguientes de la corrida arrancan ya en el relevo. Sin otro proveedor en `modelos:`, queda pendiente como antes. Sin verificar con agentes reales.
+- **Al cerrar cada oleada con verdes nuevos `suiteDeOla` corre la suite en el worktree de `_integra` y solo avisa:** `ship.FalloDeConjunto` descarta lo que la base ya fallaba; sin `pruebas` calla y si no puede instalar dependencias avisa y sigue. No repara en la corrida (`reparar` es del humano o de `up`): la rama ya está mergeada en `_integra`.
 - **Con ahorro, `correrUno` limita el primer `loop.Run` a `IntentosAntesDeEscalar` si hay a dónde escalar;** el escalado recibe la tarea original con sus intentos. La recursión no tiene ese tope.
 
 ## Entrega y mantenimiento (`ship.go`, `task.go`, `limpiar.go`, `reparar.go`)
@@ -40,6 +42,7 @@
 - **`loom stop` para `corrida.pid` (run, up, apply) y `entrega.pid` (ship).**
 - **`archive` y `limpiar` liberan cuartos (`liberarCuartos`):** cuarto y rama de cada tarea; `_integra` y la carpeta de `_entrega` solo cuando no queda ninguna con cuarto. La rama `_entrega` se queda: es el PR. `limpiar` no toca `runs/`; `archive` aparta contrato, estado y runs de lo entregado en `.loom/archivo/` (`historial.Apartar`), después de liberar cuartos.
 - **`reparar [id]` reabre la tarea que rompió la entrega conjunta:** responsable por nombre de archivo y, si ningún módulo se llama como la prueba, la tarea que la escribió (`responsables`, heurística). Vuelve a correr solo lo que falló con el selector de su runner (`ship.Fallo.Selectores`). Agrega el fallo a `listo_cuando`, las pruebas a `tocar_solo`, una nota `REPARACIÓN` con `Obsoleto:` y sube el peso a `media` como mínimo. No hay agente reparador aparte. Sin verificar con agentes reales.
+- **`up` repara sola una vez (`frenoConjunto`, `autoReparable`):** `runShipTodas` devuelve el freno con la única responsable y `up` llama `repararTarea` y entrega de nuevo. La nota `marcaReparar` en el contrato es el tope: una tarea ya reparada vuelve al humano. `ship --all` suelto solo avisa: no gasta agentes sin que se pida.
 
 ## MCP (`mcp.go`, `manual.md`)
 - **`loom_board` con `wait` espera también con "no tasks" y vuelve cuando termina el último comando pesado del proyecto (`vuelos`, `terminoVuelo`):** antes, durante la planeación, volvía al instante y el conductor sondeaba media hora.

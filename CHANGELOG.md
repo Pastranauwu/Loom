@@ -2,6 +2,15 @@
 
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
+## Sin publicar
+**Historial de git en `loom ide`:** tercera pestaña del panel derecho (`3`, tab o clic) con el grafo de todas las ramas: qué se fusionó, de dónde, y cada versión (tag) resaltada. Hash de 4 caracteres, un separador por día y el tipo de cada commit (feat, fix, chore…) con color propio.
+- **El panel de `loom ide` dice qué hace cada agente:** bajo cada tarea en curso sale lo último del latido (comando, archivo leído, turno); antes solo lo mostraba `loom run`. La pestaña git lleva su icono.
+- **`loom up --ship` repara sola una vez:** si el conjunto falla (integradas o aceptación) y hay una única tarea responsable, se reabre con el fallo y la prueba vieja en su contrato y se entrega de nuevo, sin esperar a `loom repair`. Con varias responsables, ninguna, o si ya se reparó, decide el humano como antes.
+- **`loom run` prueba el conjunto al cerrar cada oleada:** con `pruebas` en config corre la suite sobre lo integrado y avisa de los fallos que la base no tenía, con la probable responsable, sin esperar a `ship --all`. Solo avisa; reabrirla sigue siendo `loom repair`.
+- **Capturas que no llegan a la pantalla ya no son rechazo:** si todas las rutas salen iguales (redirigen al login) y ningún flujo dejó capturas, la revisión visual se salta con aviso en vez de juzgar el login y gastar un intento.
+- **Las capturas de rutas entran con la cuenta de capturas:** un solo navegador (DevTools por pipe, sin dependencias) inicia sesión con `$SCREENS_USER`/`$SCREENS_PASSWORD` y fotografía todas las rutas con esa sesión; antes solo salía el login y dependía de que el script de flujos entrara. Si no entra, lo anota en `app.log` y sigue.
+- **Commits de loom en Conventional Commits:** integrar una tarea queda `chore(loom): integra T-00N` y archivar `chore(loom): archiva <nombre>`.
+
 ## v2.12.0 (11 nov 2026)
 **Skills por necesidad:** ningún rol recibe ya `ponytail` completa (la regla de tres líneas va en el prompt base; eran 3,5 KB por intento en cada tarea del esqueleto) y `codebase-design` solo entra a la tarea backend o refactor que expone una interfaz. El conductor de `loom ide` se queda con la entrevista (`grill-with-docs`) y las herramientas MCP: `caveman` y `find-skills` salen del diccionario y todos los plugins del usuario se apagan en esa sesión.
 **Un proveedor caído no gasta intentos:** un 401 de credencial, un 429 de un momento o la red caída (el agente no llegó al modelo) se repiten tras 5 s y 20 s sin contar como intento; si el proveedor no vuelve, la tarea sigue con el modelo de otro proveedor o queda pendiente para `loom up`, no detenida. En una corrida de 26 tareas, 4 intentos se perdían así.

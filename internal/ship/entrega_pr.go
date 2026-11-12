@@ -379,7 +379,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 		// una suite que ya estaba roja en la base no dice nada del
 		// conjunto por su código de salida: lo que frena son los fallos
 		// que la base no tenía
-		detalle, mismos := mismosFallosQueLaBase(ctx, path, target, pruebas, o.Timeout, crudo)
+		detalle, mismos := mismosFallosQueLaBase(ctx, path, RamaEntrega, target, pruebas, o.Timeout, crudo)
 		if !mismos {
 			e.Fallo = falloDe(path, "integradas", pruebas, salida, crudo)
 			// sin el nombre de la prueba, la aserción sola no dice dónde mirar
@@ -662,12 +662,27 @@ func pruebasFallidas(salida string) map[string]bool {
 	return fallos
 }
 
+// FalloDeConjunto corre la suite en dir, un worktree sobre rama con sus
+// dependencias, y devuelve el fallo que base no tenía; nil si pasa o si
+// todo lo que falla ya fallaba en base. La usa run al cerrar cada oleada.
+func FalloDeConjunto(ctx context.Context, dir, rama, base, pruebas string, timeout time.Duration) *Fallo {
+	crudo, salida, ok := correrPruebasCrudo(ctx, dir, pruebas, timeout)
+	if ok {
+		return nil
+	}
+	if _, mismos := mismosFallosQueLaBase(ctx, dir, rama, base, pruebas, timeout, crudo); mismos {
+		return nil
+	}
+	return falloDe(dir, "integradas", pruebas, salida, crudo)
+}
+
 // mismosFallosQueLaBase corre la suite sobre la base, en el mismo worktree
 // (sus dependencias ya están), y reporta si todo lo que falla en el
 // conjunto ya fallaba ahí. Un proyecto con la suite roja desde antes no
 // podía entregar nunca; lo que el conjunto rompe de nuevo sigue frenando.
-// Sin nombres que comparar no hay veredicto y se frena.
-func mismosFallosQueLaBase(ctx context.Context, path, base, pruebas string, timeout time.Duration, crudo string) (string, bool) {
+// Sin nombres que comparar no hay veredicto y se frena. rama es la que
+// el worktree tenía y a la que vuelve.
+func mismosFallosQueLaBase(ctx context.Context, path, rama, base, pruebas string, timeout time.Duration, crudo string) (string, bool) {
 	conjunto := pruebasFallidas(crudo)
 	if len(conjunto) == 0 {
 		return "", false
@@ -676,7 +691,7 @@ func mismosFallosQueLaBase(ctx context.Context, path, base, pruebas string, time
 		return "", false
 	}
 	enBase, _, ok := correrPruebasCrudo(ctx, path, pruebas, timeout)
-	if _, err := gitRun(path, "checkout", "--quiet", RamaEntrega); err != nil || ok {
+	if _, err := gitRun(path, "checkout", "--quiet", rama); err != nil || ok {
 		return "", false
 	}
 	previos := pruebasFallidas(enBase)

@@ -307,6 +307,15 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		}
 	}
 
+	// las dependencias de _integra se instalan una vez, con la primera suite
+	instalar := sync.OnceValue(func() error {
+		ids := make([]string, 0, len(integrada))
+		for id := range integrada {
+			ids = append(ids, id)
+		}
+		return room.InstalarDependencias(ctx, filepath.Join(room.Dir(root), "_integra"), ids...)
+	})
+
 	base := cfg.Base
 	if tieneDeps {
 		if err := room.ResetIntegration(ctx, root, cfg.Base); err != nil {
@@ -397,6 +406,7 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 			continue
 		}
 		sort.Slice(verdes, func(i, j int) bool { return verdes[i].ID < verdes[j].ID })
+		nuevas := 0
 		for _, v := range verdes {
 			if salida, err := room.Integrar(ctx, root, v.ID); err != nil {
 				results = append(results, runResult{
@@ -406,6 +416,10 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 				continue
 			}
 			integrada[v.ID] = true
+			nuevas++
+		}
+		if nuevas > 0 {
+			suiteDeOla(ctx, root, cfg, aprobadas, integrada, instalar)
 		}
 		if sinSaldo {
 			pendientesSinSaldo()
@@ -413,6 +427,43 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		}
 	}
 	return results
+}
+
+// suiteDeOla corre la suite completa sobre lo integrado al cerrar una
+// oleada y avisa de los fallos que la base no tenía, con la probable
+// responsable: fresca, y antes de que otras tareas se apoyen en ella.
+// Solo avisa; reabrirla es de `loom reparar`. Sin `pruebas` no hace nada y
+// lo que no puede preparar lo dice y sigue: nunca frena la corrida.
+//
+// ponytail: avisa, no repara dentro de la corrida: la rama de la
+// responsable ya está mergeada en _integra y Ensure la rebasearía sobre
+// ella; reintegrarla sin verlo con agentes reales arriesga un merge
+// sucio · reabrir con correrUno + Integrar cuando eso esté probado.
+func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas []task.Task, integrada map[string]bool, instalar func() error) {
+	pruebas := strings.TrimSpace(cfg.Pruebas)
+	if pruebas == "" || cfg.Base == "" {
+		return
+	}
+	if err := instalar(); err != nil {
+		out.Line(idioma.T("· no se pudo preparar la rama de integración para la suite · %s · el conjunto se prueba al entregar"), err)
+		return
+	}
+	timeout := ship.DefaultTimeout
+	if cfg.TimeoutPruebas > 0 {
+		timeout = time.Duration(cfg.TimeoutPruebas) * time.Second
+	}
+	f := ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout)
+	if f == nil {
+		return
+	}
+	cuales := strings.Join(f.Nombres, ", ")
+	if cuales == "" {
+		cuales = f.Salida
+	}
+	out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s"), cuales)
+	if ids := responsables(aprobadas, f.Pruebas); len(ids) > 0 {
+		out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
+	}
 }
 
 // rechazarUsaHuerfano saca las tareas que consumen una firma que ningún

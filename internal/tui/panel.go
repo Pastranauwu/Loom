@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,12 +26,14 @@ func pintar(ls []lineaSticker, ancho int) []string {
 type (
 	panelTick struct{}
 	panelMapa string
+	panelGit  string
 )
 
 // Panel is the browsable pane of loom ide: task board and repo map in one
-// view. tab switches, j/k scroll, enter opens a task, esc goes back.
-func Panel(root string, mapa func(ancho int) string) error {
-	m := panelModel{root: root, mapa: mapa}
+// view, plus the git history (graph of every branch, with tags and merges).
+// tab switches, j/k scroll, enter opens a task, esc goes back.
+func Panel(root string, mapa func(ancho int) string, git func() string) error {
+	m := panelModel{root: root, mapa: mapa, git: git}
 	m.cargar()
 	_, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion()).Run()
 	return err
@@ -38,7 +42,9 @@ func Panel(root string, mapa func(ancho int) string) error {
 type panelModel struct {
 	root        string
 	mapa        func(ancho int) string
-	tab         int // 0 tareas, 1 mapa
+	git         func() string
+	tab         int // 0 tareas, 1 mapa, 2 git
+	gitTexto    []string
 	filas       []Fila
 	cursor      int
 	detalleID   string
@@ -48,7 +54,90 @@ type panelModel struct {
 	ancho, alto int
 }
 
-func (m panelModel) Init() tea.Cmd { return tea.Batch(panelPulso(), m.pedirMapa()) }
+func (m panelModel) Init() tea.Cmd { return tea.Batch(panelPulso(), m.pedirMapa(), m.pedirGit()) }
+
+func (m panelModel) pedirGit() tea.Cmd {
+	git := m.git
+	if git == nil {
+		return nil
+	}
+	return func() tea.Msg { return panelGit(git()) }
+}
+
+// reConvencional separa tipo, alcance, ruptura y asunto de un Conventional Commit.
+var reConvencional = regexp.MustCompile(`^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\(([^)]*)\))?(!)?: (.*)$`)
+
+// tipoGit pinta el tipo con ancho fijo y color por peso: feat en el acento,
+// fix en alerta, perf en espera, el resto apagado. Sin tipo, un punto.
+func tipoGit(asunto string) string {
+	m := reConvencional.FindStringSubmatch(asunto)
+	if m == nil {
+		return estiloApagado.Render(fmt.Sprintf("%-9s", "·")) + lipgloss.NewStyle().Foreground(tinta).Render(asunto)
+	}
+	color := apagado
+	switch m[1] {
+	case "feat":
+		color = presion
+	case "fix":
+		color = alerta
+	case "perf":
+		color = espera
+	}
+	s := lipgloss.NewStyle().Foreground(color).Bold(m[1] == "feat" || m[1] == "fix").Render(fmt.Sprintf("%-9s", m[1]))
+	if m[4] != "" {
+		s += lipgloss.NewStyle().Foreground(alerta).Bold(true).Render("! ")
+	}
+	if m[3] != "" {
+		s += estiloApagado.Render(m[3] + " ")
+	}
+	return s + lipgloss.NewStyle().Foreground(tinta).Render(m[5])
+}
+
+// pintarGit dibuja `git log --graph` con campos separados por \x1f
+// (grafo, hash, fecha, refs %D, asunto): grafo con trazo de caja, un
+// separador por día, hash corto, tipo del commit, asunto, ramas y tags.
+func pintarGit(crudo string) []string {
+	trazo := strings.NewReplacer("*", "●", "|", "│", "_", "─")
+	var out []string
+	dia := ""
+	for _, l := range strings.Split(strings.TrimRight(crudo, "\n"), "\n") {
+		c := strings.Split(l, "\x1f")
+		g := trazo.Replace(c[0])
+		if len(c) < 5 {
+			out = append(out, estiloApagado.Render(g))
+			continue
+		}
+		if c[2] != dia {
+			dia = c[2]
+			out = append(out, estiloApagado.Render(strings.ReplaceAll(g, "●", "│")+"── "+dia+" ──"))
+		}
+		g = estiloApagado.Render(strings.ReplaceAll(g, "●", estiloPresion.Render("●")))
+		hash := c[1]
+		if len(hash) > 4 {
+			hash = hash[:4]
+		}
+		var refs string
+		todas := strings.Split(strings.ReplaceAll(c[3], "HEAD -> ", ""), ", ")
+		for _, r := range todas {
+			_, local, remota := strings.Cut(r, "/")
+			switch {
+			case r == "" || r == "HEAD" || strings.HasSuffix(r, "/HEAD"):
+			case remota && slices.Contains(todas, local): // origin/main junto a main
+			case strings.HasPrefix(r, "tag: "):
+				refs += " " + lipgloss.NewStyle().Foreground(fondo).Background(presion).Bold(true).Render(" "+strings.TrimPrefix(r, "tag: ")+" ")
+			default:
+				refs += " " + lipgloss.NewStyle().Foreground(espera).Render("‹"+r+"›")
+			}
+		}
+		out = append(out, g+estiloApagado.Render(hash)+"  "+tipoGit(c[4])+refs)
+	}
+	return out
+}
+
+// pestanasPanel son las pestañas en orden; su índice es panelModel.tab.
+func pestanasPanel() []string {
+	return []string{conIcono(ic().Tareas, idioma.T("tareas")), conIcono(ic().Mapa, idioma.T("mapa")), conIcono(ic().Git, "git")}
+}
 
 func panelPulso() tea.Cmd {
 	return tea.Tick(2*time.Second, func(time.Time) tea.Msg { return panelTick{} })
@@ -92,9 +181,11 @@ func (m panelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.pedirMapa()
 	case panelTick:
 		m.cargar()
-		return m, tea.Batch(panelPulso(), m.pedirMapa())
+		return m, tea.Batch(panelPulso(), m.pedirMapa(), m.pedirGit())
 	case panelMapa:
 		m.mapaTexto = strings.Split(string(k), "\n")
+	case panelGit:
+		m.gitTexto = pintarGit(string(k))
 	case tea.KeyMsg:
 		return m.tecla(k.String()), nil
 	case tea.MouseMsg:
@@ -106,10 +197,13 @@ func (m panelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if (k.Button == tea.MouseButtonLeft && k.Action == tea.MouseActionPress) || k.Type == tea.MouseLeft {
 			if k.Y == 0 {
-				if k.X < 15 {
-					return m.tecla("1"), nil
+				// "[" y luego cada pestaña con su relleno y un separador
+				fin := 1
+				for i, n := range pestanasPanel() {
+					if fin += lipgloss.Width(n) + 3; k.X < fin || i == 2 {
+						return m.tecla(fmt.Sprint(i + 1)), nil
+					}
 				}
-				return m.tecla("2"), nil
 			}
 		}
 	}
@@ -120,7 +214,7 @@ func (m panelModel) tecla(t string) panelModel {
 	if t == "ctrl+c" {
 		return m
 	}
-	scroll := m.tab == 1 || m.detalleID != ""
+	scroll := m.tab != 0 || m.detalleID != ""
 	mover := func(d int) {
 		if scroll {
 			m.offset += d
@@ -129,9 +223,12 @@ func (m panelModel) tecla(t string) panelModel {
 		}
 	}
 	switch t {
-	case "tab", "right", "l", "left", "h":
-		m.tab = 1 - m.tab
-		m.detalleID, m.offset = "", 0
+	case "tab", "right", "l":
+		m.tab, m.detalleID, m.offset = (m.tab+1)%3, "", 0
+	case "left", "h":
+		m.tab, m.detalleID, m.offset = (m.tab+2)%3, "", 0
+	case "3":
+		m.tab, m.detalleID, m.offset = 2, "", 0
 	case "1":
 		m.tab, m.detalleID, m.offset = 0, "", 0
 	case "2":
@@ -167,6 +264,9 @@ func (m panelModel) tecla(t string) panelModel {
 	// del final hacía que subir tardara tantas teclas como se bajó de más
 	if scroll {
 		total := len(m.mapaTexto)
+		if m.tab == 2 {
+			total = len(m.gitTexto)
+		}
 		if m.detalleID != "" {
 			total = len(m.detalle)
 		}
@@ -184,7 +284,14 @@ func (m panelModel) View() string {
 		}
 		return estiloApagado.Padding(0, 1).Render(nombre)
 	}
-	cab := estiloApagado.Render("[") + pestana(0, conIcono(ic().Tareas, idioma.T("tareas"))) + estiloApagado.Render("│") + pestana(1, conIcono(ic().Mapa, idioma.T("mapa"))) + estiloApagado.Render("]")
+	cab := estiloApagado.Render("[")
+	for i, n := range pestanasPanel() {
+		if i > 0 {
+			cab += estiloApagado.Render("│")
+		}
+		cab += pestana(i, n)
+	}
+	cab += estiloApagado.Render("]")
 
 	var lineas []string
 	pie := idioma.T("tab cambia · j/k · enter detalle · esc")
@@ -194,10 +301,16 @@ func (m panelModel) View() string {
 	case m.tab == 1:
 		lineas = m.mapaTexto
 		pie = idioma.T("tab cambia · j/k o rueda desplaza · g/G inicio/fin")
+	case m.tab == 2:
+		lineas = m.gitTexto
+		pie = idioma.T("tab cambia · j/k o rueda desplaza · g/G inicio/fin")
+		if len(lineas) == 0 {
+			lineas = []string{estiloApagado.Render(idioma.T("sin historial de git"))}
+		}
 	default:
 		lineas, m.offset = m.listaTareas(cuerpoAlto)
 	}
-	if m.detalleID != "" || m.tab == 1 {
+	if m.detalleID != "" || m.tab != 0 {
 		m.offset = max(0, min(m.offset, max(len(lineas)-cuerpoAlto, 0)))
 	}
 	fin := min(m.offset+cuerpoAlto, len(lineas))

@@ -62,3 +62,19 @@ func TestUltimaDeUISoloRevisaElFinalDeLaCadena(t *testing.T) {
 		t.Error("con la pantalla lista, rehacer el diseño sí se revisa")
 	}
 }
+
+// Si todas las rutas salieron iguales (redirigen al login) y ningún flujo
+// dejó capturas, no hay pantalla que juzgar: es el entorno, no el agente.
+func TestSoloLoginSaltaLaRevisionVisual(t *testing.T) {
+	login := []string{"v/01-login-celular.png", "v/01-login-escritorio.png"}
+	rep := []string{"02-tablero-celular.png", "02-tablero-escritorio.png"}
+	if !soloLogin(append([]string{"v/00-muestra-celular.png"}, login...), rep) {
+		t.Error("solo quedó el login: no se revisa")
+	}
+	if soloLogin(append(login, "v/flujos/01-tablero.png"), rep) {
+		t.Error("un flujo llegó a su pantalla: se revisa")
+	}
+	if soloLogin(login, nil) {
+		t.Error("sin repetidas no hay señal de redirección")
+	}
+}

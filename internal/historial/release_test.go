@@ -24,7 +24,7 @@ func repoConDev(t *testing.T) string {
 	gitEn(t, root, "commit", "-q", "-am", "feat: carrito con total")
 	commitVacio(t, root, "wip: T-001 intento")
 	commitVacio(t, root, "fix: redondeo del total")
-	commitVacio(t, root, "loom: archiva 0001-carrito")
+	commitVacio(t, root, "chore(loom): archiva 0001-carrito")
 	return root
 }
 

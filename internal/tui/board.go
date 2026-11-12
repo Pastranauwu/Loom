@@ -29,6 +29,9 @@ type Fila struct {
 	// Detalle es lo que la tarea está haciendo ahora mismo (intento,
 	// fase, modelo, tiempo en fase). Vacío si no está corriendo.
 	Detalle string
+	// Actividad es lo último que hizo el agente dentro de la fase (un
+	// comando, un archivo leído). Sale del latido; vacío si no hay.
+	Actividad string
 	// Atascada marca que la fase actual lleva más de standup.UmbralAtasco
 	// sin moverse. No la mata: solo avisa.
 	Atascada bool
@@ -56,6 +59,7 @@ func Tablero(root string) ([]Fila, error) {
 		// attempts.jsonl no se escribe hasta que el intento termina
 		if l, corriendo := loop.LeerLatido(root, t.ID); corriendo {
 			f.Detalle = l.Descripcion() + " · " + reloj(l.EnFaseDesde())
+			f.Actividad = l.Actividad
 			if l.EnFaseDesde() >= standup.UmbralAtasco {
 				f.Atascada = true
 				f.Detalle = idioma.T("ATASCO · ") + f.Detalle + idioma.T(" sin señal")
@@ -121,6 +125,7 @@ func hijosDe(root string, nodos []recurse.NodoArbol, padre string) []Fila {
 		if l, corriendo := loop.LeerLatido(root, n.ID); corriendo {
 			h.Estado = state.EnCurso
 			h.Detalle = l.Descripcion() + " · " + reloj(l.EnFaseDesde())
+			h.Actividad = l.Actividad
 			if l.EnFaseDesde() >= standup.UmbralAtasco {
 				h.Atascada = true
 				h.Detalle = idioma.T("ATASCO · ") + h.Detalle + idioma.T(" sin señal")
@@ -199,6 +204,9 @@ func filaConHijos(f Fila, profundidad int, sel string) []lineaSticker {
 			c = rgbAlerta
 		}
 		ls = append(ls, lineaSticker{texto: "    " + sangria + f.Detalle, color: c})
+	}
+	if f.Actividad != "" {
+		ls = append(ls, lineaSticker{texto: "    " + sangria + "› " + f.Actividad, color: rgbTinta})
 	}
 	for _, h := range f.Hijos {
 		ls = append(ls, filaConHijos(h, profundidad+1, sel)...)

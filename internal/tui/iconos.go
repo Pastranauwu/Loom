@@ -14,16 +14,16 @@ import (
 // usan la insignia Material del plano suplementario, porque los otros son
 // solo letras. tmux cuenta ambos planos de una celda (estiloIDE).
 type Iconos struct {
-	Nerd                                  bool
-	Lista, EnCurso, Detenida, Pendiente   string
-	Contrato, Simbolo, Capa, Tareas, Mapa string
+	Nerd                                       bool
+	Lista, EnCurso, Detenida, Pendiente        string
+	Contrato, Simbolo, Capa, Tareas, Mapa, Git string
 }
 
 var (
 	iconosPlano = Iconos{Lista: "✓", EnCurso: "◐", Detenida: "✗", Pendiente: "·", Contrato: "◆", Simbolo: "◇"}
 	iconosNerd  = Iconos{Nerd: true,
 		Lista: "\uf00c", EnCurso: "\uf110", Detenida: "\uf04c", Pendiente: "\uf10c",
-		Contrato: "\ueb2d", Simbolo: "\ueb5b", Capa: "\uebd2", Tareas: "\uf0ae", Mapa: "\uf0e8"}
+		Contrato: "\ueb2d", Simbolo: "\ueb5b", Capa: "\uebd2", Tareas: "\uf0ae", Mapa: "\uf0e8", Git: "\ue702"}
 
 	// por extensión: el lenguaje de un archivo o del módulo que domina
 	iconoLenguaje = map[string]string{

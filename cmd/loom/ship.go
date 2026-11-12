@@ -235,7 +235,13 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 				out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
 			}
 		}
-		return fmt.Errorf(idioma.T("entrega frenada · %s"), e.PrimerMotivo())
+		err := fmt.Errorf(idioma.T("entrega frenada · %s"), e.PrimerMotivo())
+		if e.Fallo != nil {
+			if id := autoReparable(listas, *e.Fallo); id != "" {
+				return frenoConjunto{err, id, *e.Fallo}
+			}
+		}
+		return err
 	}
 	if dryRun {
 		out.Line(idioma.T("entregable · %d tareas en la rama %s · --dry-run, sin PR"), len(listas), e.Rama)

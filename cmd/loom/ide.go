@@ -180,7 +180,7 @@ func crearIDE(root, exe, s string) error {
 	}
 	_ = exec.Command("tmux", "kill-session", "-t", s).Run()
 
-	// derecha: el navegador (tareas y mapa) arriba y el consumo, chico,
+	// derecha: el navegador (tareas, mapa y git) arriba y el consumo, chico,
 	// abajo, pegados: comparten la línea con el título del consumo
 	chat, err := tmuxID("new-session", "-d", "-s", s, "-c", root, claude)
 	var nav string
@@ -298,6 +298,11 @@ func newPanelCmd() *cobra.Command {
 						return tui.VistaArquitectura(m, ancho)
 					}
 					return tui.VistaMapa(m, ancho)
+				}, func() string {
+					// todas las ramas, solo primer padre: cada fusión es una línea
+					// ("chore(loom): integra T-001") en vez de la maraña de una rama por tarea
+					s, _ := gitEn(root, "log", "--graph", "--all", "--first-parent", "--color=never", "--date=format:%d %b", "-n", "300", "--pretty=format:\x1f%h\x1f%ad\x1f%D\x1f%s")
+					return s
 				})
 			case "usage":
 				for {
@@ -356,7 +361,7 @@ func ayudaIDE() string {
 		{"F3", idioma.T("tablero completo de tareas")},
 		{"F4", idioma.T("cambia el tema de colores")},
 		{"ctrl+b ←→", idioma.T("pasa de un panel a otro (o con el mouse)")},
-		{"tab", idioma.T("en el panel derecho: tareas o mapa")},
+		{"tab", idioma.T("en el panel derecho: tareas, mapa o git")},
 		{"j/k enter", idioma.T("recorre las tareas y abre su detalle")},
 		{"F12", idioma.T("oculta loom ide; sigue corriendo (o ctrl+b d)")},
 		{"loom ide", idioma.T("lo vuelve a abrir")},

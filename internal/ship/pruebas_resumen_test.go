@@ -83,7 +83,7 @@ func TestMismosFallosQueLaBase(t *testing.T) {
 
 	ctx := context.Background()
 	crudo, _, _ := correrPruebasCrudo(ctx, dir, "./suite.sh", time.Minute)
-	if detalle, ok := mismosFallosQueLaBase(ctx, dir, "main", "./suite.sh", time.Minute, crudo); !ok {
+	if detalle, ok := mismosFallosQueLaBase(ctx, dir, RamaEntrega, "main", "./suite.sh", time.Minute, crudo); !ok {
 		t.Fatalf("los mismos fallos que la base frenaron: %q", detalle)
 	}
 	if out, _ := gitRun(dir, "rev-parse", "--abbrev-ref", "HEAD"); strings.TrimSpace(out) != RamaEntrega {
@@ -91,8 +91,15 @@ func TestMismosFallosQueLaBase(t *testing.T) {
 	}
 	suite("vieja_a", "vieja_b", "nueva_c")
 	crudo, _, _ = correrPruebasCrudo(ctx, dir, "./suite.sh", time.Minute)
-	detalle, ok := mismosFallosQueLaBase(ctx, dir, "main", "./suite.sh", time.Minute, crudo)
+	detalle, ok := mismosFallosQueLaBase(ctx, dir, RamaEntrega, "main", "./suite.sh", time.Minute, crudo)
 	if ok || !strings.Contains(detalle, "nueva_c") {
 		t.Fatalf("un fallo nuevo pasó: ok=%v %q", ok, detalle)
+	}
+	if f := FalloDeConjunto(ctx, dir, RamaEntrega, "main", "./suite.sh", time.Minute); f == nil {
+		t.Fatal("un fallo nuevo no salió de FalloDeConjunto")
+	}
+	suite("vieja_a", "vieja_b")
+	if f := FalloDeConjunto(ctx, dir, RamaEntrega, "main", "./suite.sh", time.Minute); f != nil {
+		t.Fatalf("los fallos de la base salieron como nuevos: %+v", f)
 	}
 }

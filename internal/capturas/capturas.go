@@ -272,11 +272,24 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 		_ = auxiliar(ctx, dir, p.Semilla, envApp, registro, 2*time.Minute)
 	}
 	var fotos []string
+	// un solo navegador con la cuenta de capturas; si no arranca, el de
+	// siempre (un perfil nuevo por captura, sin sesión)
+	tomarFoto := func(url, foto string, ancho, alto int) error { return capturar(ctx, nav, url, foto, ancho, alto) }
+	if rutas {
+		cred := p.Credenciales()
+		cap, cerrar, err := iniciarSesion(ctx, nav, strings.TrimPrefix(cred[0], "SCREENS_USER="), strings.TrimPrefix(cred[1], "SCREENS_PASSWORD="), registro)
+		if err != nil {
+			fmt.Fprintf(registro, "loom: capturas sin sesión · %v\n", err)
+		} else {
+			defer cerrar()
+			tomarFoto = cap
+		}
+	}
 	if rutas && strings.TrimSpace(p.Muestra) != "" {
 		// la hoja que falla no frena las demás: sin ella, Elegir reparte
 		for _, t := range Tamanios {
 			foto := filepath.Join(outDir, prefijoMuestra+t.Nombre+".png")
-			if err := capturar(ctx, nav, unir(base, p.Muestra), foto, t.Ancho, t.Alto); err != nil {
+			if err := tomarFoto(unir(base, p.Muestra), foto, t.Ancho, t.Alto); err != nil {
 				fmt.Fprintf(registro, "loom: sin hoja de componentes en %s · %v\n", p.Muestra, err)
 				continue
 			}
@@ -289,7 +302,7 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 		}
 		for _, t := range Tamanios {
 			foto := filepath.Join(outDir, fmt.Sprintf("%02d-%s-%s.png", i+1, nombre(ruta), t.Nombre))
-			if err := capturar(ctx, nav, unir(base, ruta), foto, t.Ancho, t.Alto); err != nil {
+			if err := tomarFoto(unir(base, ruta), foto, t.Ancho, t.Alto); err != nil {
 				return fotos, nil, fmt.Errorf(idioma.T("captura de %s · %w"), ruta, err)
 			}
 			fotos = append(fotos, foto)

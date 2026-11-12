@@ -134,7 +134,7 @@ func Integrar(ctx context.Context, root, id string) (string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return "", errors.New(idioma.T("no hay rama de integración · vuelve a correr loom run"))
 	}
-	msg := "loom: integra " + id
+	msg := "chore(loom): integra " + id
 	cmd := exec.CommandContext(ctx, "git", "-c", "user.name=loom", "-c", "user.email=loom@local", "merge", "--no-ff", "-m", msg, Branch(id))
 	cmd.Dir = path
 	out, err := cmd.CombinedOutput()

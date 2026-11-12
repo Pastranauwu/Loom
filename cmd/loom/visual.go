@@ -100,6 +100,12 @@ func (r revisorVisualEnBucle) Revisar(ctx context.Context, cuarto room.Room, t t
 	if len(repetidas) > 0 {
 		out.Line(idioma.T("· %s · %d capturas iguales a otra pantalla (¿redirige al login?) · fuera de la revisión · captura con sesión en screens_script"), t.ID, len(repetidas))
 	}
+	if soloLogin(todas, repetidas) {
+		// juzgar el login como si fuera la pantalla de la tarea es un
+		// rechazo que el agente no puede resolver: falla el entorno
+		out.Line(idioma.T("· %s · ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas"), t.ID)
+		return true, "", loop.Tokens{}
+	}
 	fotos := capturas.Elegir(todas, r.pantallas.Tope())
 	if len(fotos) < len(todas) {
 		out.Line(idioma.T("· %s · revisión visual con %d de %d capturas · sube pantallas_max en config.yml para ver más"), t.ID, len(fotos), len(todas))
@@ -123,6 +129,26 @@ func (r revisorVisualEnBucle) Revisar(ctx context.Context, cuarto room.Room, t t
 		pide += "\nThese screens could not be captured (they showed another screen, likely a login redirect); do not ask for them: " + strings.Join(repetidas, ", ")
 	}
 	return r.juzgar(ctx, cuarto.Path, fotos, pide)
+}
+
+// soloLogin dice si lo único que quedó tras quitar repetidas es una
+// pantalla por tamaño: todas las rutas mostraron lo mismo y ningún flujo
+// dejó capturas. La hoja de componentes no cuenta.
+//
+// ponytail: un script que captura el login con su error de credenciales
+// deja PNG distintos y pasa por bueno. Comparar contra la captura de la
+// ruta de login si esto se queda corto.
+func soloLogin(unicas, repetidas []string) bool {
+	if len(repetidas) == 0 {
+		return false
+	}
+	n := 0
+	for _, f := range unicas {
+		if !strings.HasPrefix(filepath.Base(f), "00-muestra-") {
+			n++
+		}
+	}
+	return n <= len(capturas.Tamanios)
 }
 
 // juzgar le muestra las capturas a un modelo que ve imágenes y le pide

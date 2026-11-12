@@ -78,3 +78,25 @@ func TestRepararReabreALaAutoraDeUnaPruebaDeIntegracion(t *testing.T) {
 		t.Errorf("las notas no nombran la prueba: %q", r.Notas)
 	}
 }
+
+// up repara sola cuando hay una única responsable y solo una vez: una
+// tarea que ya trae la nota de reparación vuelve al humano.
+func TestAutoReparableSoloUnaResponsableYUnaVez(t *testing.T) {
+	tareas := []task.Task{
+		{ID: "T-001", TocarSolo: []string{"src/pago.ts"}},
+		{ID: "T-002", TocarSolo: []string{"src/otro.ts"}},
+	}
+	f := ship.Fallo{Comando: "npx vitest run", Pruebas: []string{"tests/pago.test.ts"}}
+	if id := autoReparable(tareas, f); id != "T-001" {
+		t.Fatalf("autoReparable = %q, quiero T-001", id)
+	}
+	tareas[0] = reabierta(tareas[0], f)
+	if id := autoReparable(tareas, f); id != "" {
+		t.Errorf("ya reparada una vez, no se reabre sola: %q", id)
+	}
+	tareas[1].TocarSolo = []string{"lib/pago.ts"}
+	tareas[0].Notas = ""
+	if id := autoReparable(tareas, f); id != "" {
+		t.Errorf("con dos responsables decide el humano: %q", id)
+	}
+}

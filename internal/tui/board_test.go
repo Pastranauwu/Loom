@@ -353,3 +353,11 @@ func TestBoardSEntregaTodasPideConfirmacion(t *testing.T) {
 		t.Error("sin tareas listas S no entrega nada")
 	}
 }
+
+func TestArmarTableroMuestraLaActividadDelAgente(t *testing.T) {
+	filas := []Fila{{ID: "T-001", Titulo: "x", Estado: state.EnCurso,
+		Detalle: "intento 1/2 · agente · m · 5s", Actividad: "$ go test ./..."}}
+	if texto := textoTablero(armarTablero(filas, "", "", nil)); !strings.Contains(texto, "› $ go test ./...") {
+		t.Fatalf("falta la actividad:\n%s", texto)
+	}
+}

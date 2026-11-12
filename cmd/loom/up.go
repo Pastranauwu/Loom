@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+
+	"github.com/Pastranauwu/loom/internal/idioma"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -90,6 +93,18 @@ pregunta solo cuando no puede resolverlo solo.`,
 			}
 			if !entregar && !integrar && !revisar {
 				return nil
+			}
+			out.Line("")
+			err = runShipTodas(false, titulo, integrar, revisar, local)
+			// el conjunto falló y hay una sola responsable: se reabre
+			// una vez sin esperar a que el humano lo pida
+			var freno frenoConjunto
+			if !errors.As(err, &freno) {
+				return err
+			}
+			out.Line(idioma.T("· %s · se repara %s y se entrega de nuevo"), err, freno.id)
+			if err := repararTarea(root, freno.id, freno.fallo); err != nil {
+				return err
 			}
 			out.Line("")
 			return runShipTodas(false, titulo, integrar, revisar, local)
