@@ -33,7 +33,7 @@
 - **Sin pantalla que juzgar no hay revisión visual (`soloLogin` en `visual.go`):** si tras `SinRepetir` solo queda una pantalla por tamaño, se avisa y se aprueba; es fallo del entorno, no del agente.
 - **Un proveedor caído (`outcome.Infra`) sigue el mismo camino que sin saldo:** relevo o pendiente con `estadoSinSaldo`, nunca detenida.
 - **Sin saldo en un proveedor, la tarea sigue con el modelo más barato de otro (`relevo`, `agotados`, `proveedorDe`):** en opencode el proveedor es lo que va antes de la barra. Las tareas siguientes de la corrida arrancan ya en el relevo. Sin otro proveedor en `modelos:`, queda pendiente como antes. Sin verificar con agentes reales.
-- **Al cerrar cada oleada con verdes nuevos `suiteDeOla` corre la suite en el worktree de `_integra` y solo avisa:** `ship.FalloDeConjunto` descarta lo que la base ya fallaba; sin `pruebas` calla y si no puede instalar dependencias avisa y sigue. No repara en la corrida (`reparar` es del humano o de `up`): la rama ya está mergeada en `_integra`.
+- **Al cerrar cada oleada con verdes nuevos `suiteDeOla` corre la suite en `_integra` y, con una sola responsable integrada y sin reparar (`idEnCorrida`), la reabre (`reabrir`) y la repara una vez dentro de la corrida:** reintegra y vuelve a probar; si no queda verde lo dice y deja `loom reparar`, nunca aborta ni repite. Dos candidatas, sin `pruebas` o sin dependencias: solo avisa.
 - **Con ahorro, `correrUno` limita el primer `loop.Run` a `IntentosAntesDeEscalar` si hay a dónde escalar;** el escalado recibe la tarea original con sus intentos. La recursión no tiene ese tope.
 
 ## Entrega y mantenimiento (`ship.go`, `task.go`, `limpiar.go`, `reparar.go`)

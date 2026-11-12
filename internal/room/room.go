@@ -246,7 +246,12 @@ func Ensure(ctx context.Context, root, id, base string) (Room, error) {
 	// cuarto reusado nunca ve el arreglo y reintenta contra lo mismo. Si
 	// no aplica limpio ni aplanado, el cuarto sigue como estaba y se avisa.
 	if r.Commit != "" && base != "" {
-		if _, err := git(ctx, r.Path, "diff", "--quiet", r.Commit, base); err != nil {
+		// ponytail: el cuarto no ve lo que las hermanas integraron después; un fallo que
+		// necesite su código para reproducirse no se repara dentro de la corrida
+		_, noEsAncestro := git(ctx, r.Path, "merge-base", "--is-ancestor", "HEAD", base)
+		// si su trabajo ya está en la base, rebasear lo vaciaría y movería
+		// Commit: ship --todas entregaría solo el arreglo posterior
+		if _, err := git(ctx, r.Path, "diff", "--quiet", r.Commit, base); err != nil && noEsAncestro != nil {
 			_, err := git(ctx, r.Path, "-c", "user.name=loom", "-c", "user.email=loom@local", "rebase", "--onto", base, r.Commit)
 			if err != nil {
 				_, _ = git(ctx, r.Path, "rebase", "--abort")

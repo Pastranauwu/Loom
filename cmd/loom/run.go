@@ -419,7 +419,15 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 			nuevas++
 		}
 		if nuevas > 0 {
-			suiteDeOla(ctx, root, cfg, aprobadas, integrada, instalar)
+			if r := suiteDeOla(ctx, root, cfg, aprobadas, integrada, instalar, func(t task.Task) runResult {
+				return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
+			}); r != nil {
+				for i := range results {
+					if results[i].ID == r.ID {
+						results[i] = *r
+					}
+				}
+			}
 		}
 		if sinSaldo {
 			pendientesSinSaldo()
@@ -432,21 +440,17 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 // suiteDeOla corre la suite completa sobre lo integrado al cerrar una
 // oleada y avisa de los fallos que la base no tenía, con la probable
 // responsable: fresca, y antes de que otras tareas se apoyen en ella.
-// Solo avisa; reabrirla es de `loom reparar`. Sin `pruebas` no hace nada y
-// lo que no puede preparar lo dice y sigue: nunca frena la corrida.
-//
-// ponytail: avisa, no repara dentro de la corrida: la rama de la
-// responsable ya está mergeada en _integra y Ensure la rebasearía sobre
-// ella; reintegrarla sin verlo con agentes reales arriesga un merge
-// sucio · reabrir con correrUno + Integrar cuando eso esté probado.
-func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas []task.Task, integrada map[string]bool, instalar func() error) {
+// Con una sola responsable la reabre y la repara una vez dentro de la
+// corrida (reparar); devuelve su resultado nuevo. Sin `pruebas` no hace
+// nada y lo que no puede preparar lo dice y sigue: nunca frena la corrida.
+func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas []task.Task, integrada map[string]bool, instalar func() error, reparar func(task.Task) runResult) *runResult {
 	pruebas := strings.TrimSpace(cfg.Pruebas)
 	if pruebas == "" || cfg.Base == "" {
-		return
+		return nil
 	}
 	if err := instalar(); err != nil {
 		out.Line(idioma.T("· no se pudo preparar la rama de integración para la suite · %s · el conjunto se prueba al entregar"), err)
-		return
+		return nil
 	}
 	timeout := ship.DefaultTimeout
 	if cfg.TimeoutPruebas > 0 {
@@ -454,16 +458,51 @@ func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas [
 	}
 	f := ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout)
 	if f == nil {
-		return
+		return nil
 	}
 	cuales := strings.Join(f.Nombres, ", ")
 	if cuales == "" {
 		cuales = f.Salida
 	}
-	out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s"), cuales)
-	if ids := responsables(aprobadas, f.Pruebas); len(ids) > 0 {
-		out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
+	id := idEnCorrida(aprobadas, *f, integrada)
+	if id != "" {
+		if st, err := state.Get(root, id); err != nil || st.Estado != state.Lista {
+			id = ""
+		}
 	}
+	if id == "" {
+		out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s"), cuales)
+		if ids := responsables(aprobadas, f.Pruebas); len(ids) > 0 {
+			out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
+		}
+		return nil
+	}
+	out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s · %s se reabre dentro de la corrida"), cuales, id)
+	t, err := reabrir(root, id, *f)
+	if err != nil {
+		out.Line(idioma.T("· no se pudo reabrir %s · %s · reábrela con loom reparar"), id, err)
+		return nil
+	}
+	for i := range aprobadas {
+		if aprobadas[i].ID == id {
+			aprobadas[i] = t // ya lleva la marca: no se repara dos veces
+		}
+	}
+	r := reparar(t)
+	if r.Estado != "lista" {
+		out.Line(idioma.T("· %s no salió verde al repararla (%s) · queda abierta para loom reparar"), id, r.Estado)
+		return &r
+	}
+	if salida, err := room.Integrar(ctx, root, id); err != nil {
+		out.Line(idioma.T("· %s reparada pero no se pudo reintegrar · %s · queda para la entrega"), id, salida)
+		return &r
+	}
+	if ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout) != nil {
+		out.Line(idioma.T("· el conjunto sigue fallando tras reparar %s · queda para loom reparar o la entrega"), id)
+		return &r
+	}
+	out.Line(idioma.T("✓ el conjunto pasa tras reparar %s"), id)
+	return &r
 }
 
 // rechazarUsaHuerfano saca las tareas que consumen una firma que ningún

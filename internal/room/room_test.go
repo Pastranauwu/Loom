@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Pastranauwu/loom/internal/state"
 )
 
 func gitCmd(t *testing.T, dir string, args ...string) {
@@ -575,5 +577,57 @@ func TestChoquesConBaseVeLaBaseQueAvanzoPorFuera(t *testing.T) {
 	}
 	if strings.Join(archivos, ",") != "juego.js" || strings.Join(ramas, ",") != "loom/T-001" {
 		t.Fatalf("archivos=%v ramas=%v", archivos, ramas)
+	}
+}
+
+// una tarea ya integrada que se reabre no rebasea sobre su propio merge:
+// Commit sigue siendo su punto de partida y el arreglo se reintegra limpio
+func TestEnsureConTrabajoYaIntegradoNoRebasea(t *testing.T) {
+	root := repoConCommit(t)
+	ctx := context.Background()
+	if err := ResetIntegration(ctx, root, "main"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Create(ctx, root, "T-001", IntegrationBranch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := func(archivo string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(r.Path, archivo), []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitCmd(t, r.Path, "add", "-A")
+		gitCmd(t, r.Path, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", archivo)
+	}
+	inicio, _ := gitOut(t, r.Path, "rev-parse", "HEAD")
+	if err := state.Save(root, state.State{ID: "T-001", Estado: state.Lista, Commit: inicio}); err != nil {
+		t.Fatal(err)
+	}
+	commit("propio.txt")
+	if salida, err := Integrar(ctx, root, "T-001"); err != nil {
+		t.Fatalf("Integrar: %v · %s", err, salida)
+	}
+	cabeza, _ := gitOut(t, r.Path, "rev-parse", "HEAD")
+
+	otra, err := Ensure(ctx, root, "T-001", IntegrationBranch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := gitOut(t, r.Path, "rev-parse", "HEAD"); h != cabeza {
+		t.Errorf("HEAD se movió: %s -> %s", cabeza, h)
+	}
+	if otra.Commit != inicio {
+		t.Errorf("Commit = %q, quiero el de partida %q", otra.Commit, inicio)
+	}
+
+	commit("arreglo.txt")
+	if salida, err := Integrar(ctx, root, "T-001"); err != nil {
+		t.Fatalf("reintegrar: %v · %s", err, salida)
+	}
+	for _, f := range []string{"propio.txt", "arreglo.txt"} {
+		if !exists(filepath.Join(Dir(root), "_integra", f)) {
+			t.Errorf("_integra no tiene %s", f)
+		}
 	}
 }

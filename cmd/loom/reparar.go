@@ -77,26 +77,42 @@ mal el código o la prueba vieja no es trabajo para el modelo liviano.`,
 // repararTarea reabre una tarea lista con el fallo del conjunto en su
 // contrato y la corre de nuevo en su cuarto.
 func repararTarea(root, id string, f ship.Fallo) error {
-	dir := config.TasksDir(root)
-	t, err := task.Load(dir, id)
-	if err != nil {
-		return err
-	}
-	st, err := state.Get(root, id)
-	if err != nil {
-		return err
-	}
-	if st.Estado != state.Lista {
-		return fmt.Errorf(idioma.T("%s no está lista (estado %s) · reparar reabre tareas que ya habían salido verdes"), id, st.Estado)
-	}
-	if err := task.Save(dir, reabierta(t, f)); err != nil {
-		return err
-	}
-	if err := state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit}); err != nil {
+	if _, err := reabrir(root, id, f); err != nil {
 		return err
 	}
 	out.Line(idioma.T("· %s reabierta con el fallo de %s en su contrato · se reusa su cuarto"), id, f.Paso)
 	return runCmd(1, "", "", true, false)
+}
+
+// reabrir guarda el contrato con el fallo del conjunto y deja la tarea
+// lista como pendiente, con su cuarto, puerto y punto de partida.
+func reabrir(root, id string, f ship.Fallo) (task.Task, error) {
+	dir := config.TasksDir(root)
+	t, err := task.Load(dir, id)
+	if err != nil {
+		return t, err
+	}
+	st, err := state.Get(root, id)
+	if err != nil {
+		return t, err
+	}
+	if st.Estado != state.Lista {
+		return t, fmt.Errorf(idioma.T("%s no está lista (estado %s) · reparar reabre tareas que ya habían salido verdes"), id, st.Estado)
+	}
+	t = reabierta(t, f)
+	if err := task.Save(dir, t); err != nil {
+		return t, err
+	}
+	return t, state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit})
+}
+
+// idEnCorrida es la tarea que se repara dentro de la corrida: la única
+// responsable que ya está integrada y no se reparó antes.
+func idEnCorrida(listas []task.Task, f ship.Fallo, integrada map[string]bool) string {
+	if id := autoReparable(listas, f); integrada[id] {
+		return id
+	}
+	return ""
 }
 
 // marcaReparar abre la nota que reabierta deja en el contrato.

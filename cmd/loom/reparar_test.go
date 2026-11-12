@@ -100,3 +100,22 @@ func TestAutoReparableSoloUnaResponsableYUnaVez(t *testing.T) {
 		t.Errorf("con dos responsables decide el humano: %q", id)
 	}
 }
+
+func TestIdEnCorridaExigeUnaResponsableIntegradaYSinReparar(t *testing.T) {
+	f := ship.Fallo{Pruebas: []string{"tests/a.test.ts"}}
+	a := task.Task{ID: "T-001", TocarSolo: []string{"src/a.ts"}}
+	if id := idEnCorrida([]task.Task{a}, f, map[string]bool{"T-001": true}); id != "T-001" {
+		t.Errorf("id = %q, quiero T-001", id)
+	}
+	if id := idEnCorrida([]task.Task{a}, f, map[string]bool{}); id != "" {
+		t.Errorf("sin integrar no se repara en la corrida: %q", id)
+	}
+	a.Notas = marcaReparar + "ya"
+	if id := idEnCorrida([]task.Task{a}, f, map[string]bool{"T-001": true}); id != "" {
+		t.Errorf("una segunda vuelta es del humano: %q", id)
+	}
+	b := task.Task{ID: "T-002", TocarSolo: []string{"lib/a.ts"}}
+	if id := idEnCorrida([]task.Task{{ID: "T-001", TocarSolo: []string{"src/a.ts"}}, b}, f, map[string]bool{"T-001": true, "T-002": true}); id != "" {
+		t.Errorf("con dos candidatas solo se avisa: %q", id)
+	}
+}
