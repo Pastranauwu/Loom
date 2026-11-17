@@ -129,7 +129,7 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 	// entregada (sembrarVerdesPrevias, run)
 	ctx := context.Background()
 	entregadas := ship.Entregadas(ctx, root, cfg.Base)
-	var listas []task.Task
+	var listas, enBase []task.Task
 	var pendientes, detenidas []string
 	modelos := map[string]string{}
 	commits := map[string]string{}
@@ -142,6 +142,7 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		case state.Lista:
 			if entregadas[t.ID] {
 				_ = room.Destroy(ctx, root, t.ID)
+				enBase = append(enBase, t)
 				continue
 			}
 			if !room.RamaExiste(ctx, root, t.ID) {
@@ -157,6 +158,11 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		}
 	}
 	if len(listas) == 0 {
+		// todo llegó a la base fuera de un ship verde: sin probarlo ahí, el
+		// registro de la entrega frenada nunca cambia y archive no avanza
+		if len(enBase) > 0 && len(pendientes)+len(detenidas) == 0 && !aceptacionVigente(root) {
+			return verificarBase(root, cfg, enBase)
+		}
 		return errors.New(idioma.T("ninguna tarea está lista sin entregar · corre loom run primero"))
 	}
 	ids := make([]string, 0, len(listas))
@@ -178,23 +184,17 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 	}
 
 	opciones := ship.OpcionesEntrega{
-		Root:    root,
-		Config:  cfg,
-		Base:    cfg.Base,
-		Tareas:  listas,
-		Modelos: modelos,
-		Commits: commits,
-		Titulo:  titulo,
-		DryRun:  dryRun,
-		Release: releaseFlag,
-		Spec:    hashDelSpec(root),
-		Progreso: func(p ship.Paso) {
-			if p.OK {
-				out.Line("✓ %s  · %s", p.Nombre, p.Detalle)
-			} else {
-				out.Line("✗ %s  · %s", p.Nombre, p.Detalle)
-			}
-		},
+		Root:     root,
+		Config:   cfg,
+		Base:     cfg.Base,
+		Tareas:   listas,
+		Modelos:  modelos,
+		Commits:  commits,
+		Titulo:   titulo,
+		DryRun:   dryRun,
+		Release:  releaseFlag,
+		Spec:     hashDelSpec(root),
+		Progreso: progresoEntrega,
 	}
 	if feature, err := spec.LoadFeatureState(root); err == nil {
 		opciones.Acceptance = feature.AcceptanceCommands()
@@ -266,6 +266,44 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		out.Line(idioma.T("· el informe del revisor está en el PR · la aprobación es tuya"))
 	}
 	siguientePasoLocal(e.PR, e.Rama, cfg.Base)
+	return nil
+}
+
+func progresoEntrega(p ship.Paso) {
+	if p.OK {
+		out.Line("✓ %s  · %s", p.Nombre, p.Detalle)
+	} else {
+		out.Line("✗ %s  · %s", p.Nombre, p.Detalle)
+	}
+}
+
+// aceptacionVigente: la última entrega pasó y probó este mismo spec.
+func aceptacionVigente(root string) bool {
+	a, ok := ship.LeerAceptacion(root)
+	return ok && a.Aprobado && a.Spec == hashDelSpec(root)
+}
+
+// verificarBase reescribe el registro de aceptación probando la base, que
+// ya trae todas las tareas.
+func verificarBase(root string, cfg config.Config, tareas []task.Task) error {
+	o := ship.OpcionesEntrega{
+		Root: root, Config: cfg, Base: cfg.Base, Tareas: tareas, Spec: hashDelSpec(root),
+		Progreso: progresoEntrega,
+	}
+	if feature, err := spec.LoadFeatureState(root); err == nil {
+		o.Acceptance = feature.AcceptanceCommands()
+	}
+	if cfg.TimeoutPruebas > 0 {
+		o.Timeout = time.Duration(cfg.TimeoutPruebas) * time.Second
+	}
+	e := ship.VerificarBase(context.Background(), o)
+	if err := out.Data(e); err != nil {
+		return err
+	}
+	if !e.Aprobado {
+		return fmt.Errorf(idioma.T("la base no pasa · %s · arregla en %s y corre loom ship --todas"), e.PrimerMotivo(), cfg.Base)
+	}
+	out.Line(idioma.T("verificado · %d tareas en %s · ya puedes correr loom archive"), len(tareas), cfg.Base)
 	return nil
 }
 

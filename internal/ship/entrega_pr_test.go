@@ -642,3 +642,32 @@ func TestDockerSoloConRelease(t *testing.T) {
 		}
 	}
 }
+
+// Con todo ya en la base, el registro de una entrega frenada solo cambia
+// probando la base: si no, archive queda bloqueado para siempre.
+func TestVerificarBaseReescribeLaAceptacion(t *testing.T) {
+	root := repoConCommit(t)
+	if err := guardarAceptacion(root, Aceptacion{Motivo: "ruido T-001", Spec: "h"}); err != nil {
+		t.Fatal(err)
+	}
+	o := OpcionesEntrega{
+		Root: root, Config: config.Config{Base: "main", Pruebas: "true"}, Base: "main",
+		Tareas: []task.Task{tareaEntrega("T-001", "a.go")}, Spec: "h",
+		Acceptance: []string{"true"},
+	}
+	if e := VerificarBase(context.Background(), o); !e.Aprobado {
+		t.Fatalf("base verde no aprobada · %s", e.PrimerMotivo())
+	}
+	a, _ := LeerAceptacion(root)
+	if !a.Aprobado || a.Spec != "h" || len(a.Criterios) != 1 || !a.Criterios[0].Paso || len(a.Tareas) != 1 {
+		t.Fatalf("registro = %+v", a)
+	}
+
+	o.Acceptance = []string{"false"}
+	if e := VerificarBase(context.Background(), o); e.Aprobado {
+		t.Fatal("con la aceptación en rojo no debe aprobarse")
+	}
+	if a, _ := LeerAceptacion(root); a.Aprobado {
+		t.Fatal("el registro debe quedar fallido")
+	}
+}

@@ -161,6 +161,7 @@ var internos = map[string]string{
 	"suite sellada corrupta · hash no coincide":                                                                     "corrupt sealed suite · hash mismatch",
 	"ninguna tarea tiene cambios propios · nada que entregar":                                                       "no task has changes of its own · nothing to deliver",
 	"sin comando de pruebas en config.yml · no se verificó el conjunto":                                             "no test command in config.yml · the whole set was not verified",
+	"las %d tareas ya están en %s · se prueba ahí":                                                                  "the %d tasks are already in %s · testing there",
 	"sin capturas · ":                                                              "no screenshots · ",
 	"dry-run · sin PR · rama ":                                                     "dry-run · no PR · branch ",
 	"no se abrió en el remoto · ":                                                  "not opened on the remote · ",

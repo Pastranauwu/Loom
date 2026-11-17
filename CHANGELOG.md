@@ -3,6 +3,7 @@
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
 ## Sin publicar
+- **`loom ship --todas` desbloquea `archive` tras un merge a mano:** si ya no quedan tareas por entregar porque todas están en la base y el registro de aceptación sigue fallido (o es de otro spec), prueba la base (suite y aceptación) y reescribe `.loom/aceptacion.json`. Antes salía con "ninguna tarea está lista" y `archive` quedaba bloqueado para siempre.
 **Historial de git en `loom ide`:** tercera pestaña del panel derecho (`3`, tab o clic) con el grafo de todas las ramas: qué se fusionó, de dónde, y cada versión (tag) resaltada. Hash de 4 caracteres, un separador por día y el tipo de cada commit (feat, fix, chore…) con color propio.
 - **El panel de `loom ide` dice qué hace cada agente:** bajo cada tarea en curso sale lo último del latido (comando, archivo leído, turno); antes solo lo mostraba `loom run`. La pestaña git lleva su icono.
 - **`loom up --ship` repara sola una vez:** si el conjunto falla (integradas o aceptación) y hay una única tarea responsable, se reabre con el fallo y la prueba vieja en su contrato y se entrega de nuevo, sin esperar a `loom repair`. Con varias responsables, ninguna, o si ya se reparó, decide el humano como antes.
