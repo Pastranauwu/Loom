@@ -401,7 +401,7 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		if !tieneDeps {
 			if sinSaldo {
 				pendientesSinSaldo()
-				break
+				return results
 			}
 			continue
 		}
@@ -431,7 +431,23 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		}
 		if sinSaldo {
 			pendientesSinSaldo()
-			break
+			return results
+		}
+	}
+	if ctx.Err() != nil {
+		return results
+	}
+	gastar := func(e executor.Executor, tk loop.Tokens) {
+		ventanasReg.Registrar(e.Name(), tk.Gasto())
+		presupuesto.Gastar(tk.Gasto())
+	}
+	if r := visualFinal(ctx, root, cfg, ex, aprobadas, tieneDeps, instalar, gastar, func(t task.Task) runResult {
+		return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
+	}); r != nil {
+		for i := range results {
+			if results[i].ID == r.ID {
+				results[i] = *r
+			}
 		}
 	}
 	return results
@@ -1294,9 +1310,6 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		// el revisor solo en tareas planas: la recursión ya tiene su
 		// supervisor, y revisar dos veces la misma hoja gasta doble.
 		opts.Revisor = revisorParaBucle(root, cfg, ex)
-		if ultimaDeUI(root, t) {
-			opts.RevisorVisual = revisorVisualPara(root, cfg, exTarea)
-		}
 	}
 	opts.Proveedor = exTarea.Name()
 	opts.SinSaldo = executor.SinSaldo

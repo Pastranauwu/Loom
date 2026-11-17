@@ -10,6 +10,7 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 - **`loom run` prueba el conjunto al cerrar cada oleada:** con `pruebas` en config corre la suite sobre lo integrado y avisa de los fallos que la base no tenía, con la probable responsable, sin esperar a `ship --all`. Solo avisa; reabrirla sigue siendo `loom repair`.
 - **Capturas que no llegan a la pantalla ya no son rechazo:** si todas las rutas salen iguales (redirigen al login) y ningún flujo dejó capturas, la revisión visual se salta con aviso en vez de juzgar el login y gastar un intento.
 - **Las capturas de rutas entran con la cuenta de capturas:** un solo navegador (DevTools por pipe, sin dependencias) inicia sesión con `$SCREENS_USER`/`$SCREENS_PASSWORD` y fotografía todas las rutas con esa sesión; antes solo salía el login y dependía de que el script de flujos entrara. Si no entra, lo anota en `app.log` y sigue.
+- **La revisión visual corre una vez, al final:** ya no juzga cada tarea de interfaz a medio hacer; al cerrar la última oleada levanta la app integrada, toma un solo juego de capturas y la compara con las reglas del spec. Si pide cambios, reabre una vez la tarea de diseño con la crítica en sus notas y vuelve a mirar; lo que siga pendiente queda en `.loom/runs/_visual/pendiente.md` sin frenar la entrega.
 - **Commits de loom en Conventional Commits:** integrar una tarea queda `chore(loom): integra T-00N` y archivar `chore(loom): archiva <nombre>`.
 
 ## v2.12.0 (11 nov 2026)

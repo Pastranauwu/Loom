@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/Pastranauwu/loom/internal/idioma"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +14,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/capturas"
 	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/executor"
+	"github.com/Pastranauwu/loom/internal/idioma"
 	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/plan"
 	"github.com/Pastranauwu/loom/internal/room"
@@ -22,13 +23,12 @@ import (
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
-// revisorVisualEnBucle levanta la interfaz del cuarto, la captura en
-// tamaño celular y le pide a un modelo que ve imágenes que juzgue si se
-// nota lo que la tarea pide. Las pruebas de UI solo saben que una clase
-// existe: en una corrida real, 9 tareas "liquid glass" salieron verdes y en la
-// pantalla no había vidrio. Degrada en abierto: sin capturas o sin
-// respuesta, aprueba.
-type revisorVisualEnBucle struct {
+// revisorVisual levanta la interfaz, la captura en tamaño celular y le
+// pide a un modelo que ve imágenes que juzgue si se nota lo pedido. Las
+// pruebas de UI solo saben que una clase existe: en una corrida real, 9
+// tareas "liquid glass" salieron verdes y en la pantalla no había vidrio.
+// Degrada en abierto: sin capturas o sin respuesta, aprueba.
+type revisorVisual struct {
 	ex        executor.Executor
 	modelo    string
 	root      string
@@ -37,10 +37,9 @@ type revisorVisualEnBucle struct {
 
 // revisorVisualPara arma el revisor visual con el rol `revisor_visual`, o
 // el modelo medio: con opus y 38 capturas fue un tercio del gasto de una
-// tarea, y sonnet ve lo mismo en pocas fotos. El tope de críticas por
-// tarea (loop.TopeVisual) y de fotos por crítica (Pantallas.Tope) acotan
-// el gasto. nil si el proyecto no declara cómo levantar su interfaz.
-func revisorVisualPara(root string, cfg config.Config, ex executor.Executor) loop.RevisorVisual {
+// tarea, y sonnet ve lo mismo en pocas fotos. nil si el proyecto no
+// declara cómo levantar su interfaz o ningún modelo ve imágenes.
+func revisorVisualPara(root string, cfg config.Config, ex executor.Executor) *revisorVisual {
 	if cfg.Pantallas.Vacia() || ex == nil {
 		return nil
 	}
@@ -70,7 +69,7 @@ func revisorVisualPara(root string, cfg config.Config, ex executor.Executor) loo
 		}
 		modelo = otro
 	}
-	return revisorVisualEnBucle{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, pantallas: cfg.Pantallas}
+	return &revisorVisual{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, pantallas: cfg.Pantallas}
 }
 
 var avisoVisual sync.Once
@@ -94,41 +93,29 @@ func veImagenes(modelo, cli string) bool {
 	return false
 }
 
-func (r revisorVisualEnBucle) Revisar(ctx context.Context, cuarto room.Room, t task.Task, intento int) (bool, string, loop.Tokens) {
-	dir := filepath.Join(loop.RunsDir(r.root), t.ID, fmt.Sprintf("visual-%d", intento))
-	todas, repetidas := capturas.SinRepetir(tomarCapturas(ctx, cuarto.Path, r.pantallas, cuarto.Puerto, dir))
+// revisar levanta la app de dir en puerto, la captura en outDir y la
+// juzga contra pide.
+func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, outDir, pide string) (bool, string, loop.Tokens) {
+	todas, repetidas := capturas.SinRepetir(tomarCapturas(ctx, dir, r.pantallas, puerto, outDir))
 	if len(repetidas) > 0 {
-		out.Line(idioma.T("· %s · %d capturas iguales a otra pantalla (¿redirige al login?) · fuera de la revisión · captura con sesión en screens_script"), t.ID, len(repetidas))
+		out.Line(idioma.T("· %d capturas iguales a otra pantalla (¿redirige al login?) · fuera de la revisión · captura con sesión en screens_script"), len(repetidas))
 	}
 	if soloLogin(todas, repetidas) {
-		// juzgar el login como si fuera la pantalla de la tarea es un
-		// rechazo que el agente no puede resolver: falla el entorno
-		out.Line(idioma.T("· %s · ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas"), t.ID)
+		// juzgar el login como si fuera la pantalla pedida es un rechazo
+		// que ningún agente puede resolver: falla el entorno
+		out.Line(idioma.T("· ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas"))
 		return true, "", loop.Tokens{}
 	}
 	fotos := capturas.Elegir(todas, r.pantallas.Tope())
 	if len(fotos) < len(todas) {
-		out.Line(idioma.T("· %s · revisión visual con %d de %d capturas · sube pantallas_max en config.yml para ver más"), t.ID, len(fotos), len(todas))
-	}
-	pide := t.Titulo
-	if t.Porque != "" {
-		pide += "\nPor qué: " + t.Porque
-	}
-	notas := plan.SepararNotas(t.Notas)
-	if notas.Tarea != "" {
-		pide += "\n" + notas.Tarea
-	}
-	// las reglas del spec traen la dirección de diseño (paleta, tono,
-	// referencias): sin ellas el revisor juzgaba contra su gusto genérico
-	if notas.Reglas != "" {
-		pide += "\n" + notas.Reglas
+		out.Line(idioma.T("· revisión visual con %d de %d capturas · sube pantallas_max en config.yml para ver más"), len(fotos), len(todas))
 	}
 	if len(repetidas) > 0 {
 		// sin esto el revisor pide "la captura del tablero", que el agente
 		// no puede dar: es la configuración de capturas la que falla
 		pide += "\nThese screens could not be captured (they showed another screen, likely a login redirect); do not ask for them: " + strings.Join(repetidas, ", ")
 	}
-	return r.juzgar(ctx, cuarto.Path, fotos, pide)
+	return r.juzgar(ctx, dir, fotos, pide)
 }
 
 // soloLogin dice si lo único que quedó tras quitar repetidas es una
@@ -153,7 +140,7 @@ func soloLogin(unicas, repetidas []string) bool {
 
 // juzgar le muestra las capturas a un modelo que ve imágenes y le pide
 // un veredicto contra lo pedido. Sin capturas o sin respuesta, aprueba.
-func (r revisorVisualEnBucle) juzgar(ctx context.Context, dir string, fotos []string, pide string) (bool, string, loop.Tokens) {
+func (r *revisorVisual) juzgar(ctx context.Context, dir string, fotos []string, pide string) (bool, string, loop.Tokens) {
 	if len(fotos) == 0 {
 		return true, "", loop.Tokens{}
 	}
@@ -226,23 +213,155 @@ func parseVisual(texto string) (cumple bool, cambios []string, ok bool) {
 	return v.Cumple, v.Cambios, true
 }
 
-// ultimaDeUI dice si la tarea es la última de interfaz de su cadena:
-// ninguna otra tarea de interfaz sin terminar depende de ella. Solo esa
-// pasa por la revisión visual: las intermedias se juzgaban sobre
-// pantallas a medio hacer ("Pantalla en construcción"), y cada revisión
-// levanta la app entera. La de diseño se revisa cuando nadie la sigue.
-func ultimaDeUI(root string, t task.Task) bool {
-	todas, err := task.List(config.TasksDir(root))
+// marcaVisual abre la nota que la revisión visual final deja en el
+// contrato de la tarea de diseño: con ella no se reabre otra vez.
+const marcaVisual = "VISUAL REVIEW. "
+
+// visualFinal juzga la app integrada una sola vez, al cerrar la última
+// oleada: por tarea se juzgaban pantallas a medio hacer y cada revisión
+// levantaba la app entera. Si rechaza, reabre una vez la tarea de diseño
+// con la crítica en sus notas (listo_cuando igual), la reintegra y mira
+// otra vez. Lo que siga sin cumplir queda en un archivo y en un aviso: la
+// entrega no se frena por el gusto de un modelo. Devuelve el resultado
+// nuevo de la tarea reabierta, o nil.
+func visualFinal(ctx context.Context, root string, cfg config.Config, ex executor.Executor, aprobadas []task.Task, conIntegra bool, instalar func() error, gastar func(executor.Executor, loop.Tokens), reparar func(task.Task) runResult) *runResult {
+	var uis []task.Task
+	for _, t := range aprobadas {
+		if st, _ := state.Get(root, t.ID); st.Estado == state.Lista && skills.TocaUI(t.TocarSolo) {
+			uis = append(uis, t)
+		}
+	}
+	if len(uis) == 0 || cfg.Pantallas.Vacia() {
+		return nil
+	}
+	rv := revisorVisualPara(root, cfg, ex)
+	if rv == nil {
+		return nil
+	}
+	diseno := tareaDeDiseno(uis)
+	dir := filepath.Join(room.Dir(root), "_integra")
+	puerto := 0
+	if conIntegra {
+		if err := instalar(); err != nil {
+			out.Line(idioma.T("· sin revisión visual · no se pudo preparar la rama de integración · %s"), err)
+			return nil
+		}
+		p, err := room.FreePort()
+		if err != nil {
+			out.Line(idioma.T("· sin revisión visual · %s"), err)
+			return nil
+		}
+		puerto = p
+	} else {
+		// sin rama de integración cada cuarto tiene solo su trabajo:
+		// juzgar uno como si fuera la app entera daría críticas falsas
+		if len(uis) > 1 {
+			out.Line(idioma.T("· sin revisión visual · %d tareas de interfaz sin rama de integración · ninguna tiene la app entera"), len(uis))
+			return nil
+		}
+		st, _ := state.Get(root, diseno.ID)
+		dir, puerto = filepath.Join(room.Dir(root), diseno.ID), st.Puerto
+	}
+	pide := pedidoVisual(diseno, uis)
+	salida := filepath.Join(loop.RunsDir(root), "_visual")
+	out.Line(idioma.T("· revisión visual de la app integrada"))
+	ok, cambios, tk := rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-1"), pide)
+	gastar(rv.ex, tk)
+	if ok {
+		out.Line(idioma.T("✓ revisión visual conforme"))
+		return nil
+	}
+	if !conIntegra || strings.Contains(diseno.Notas, marcaVisual) {
+		pendienteVisual(salida, cambios)
+		return nil
+	}
+	out.Line(idioma.T("⚠ la revisión visual pide cambios · %s se reabre una vez con la crítica"), diseno.ID)
+	t, err := reabrirVisual(root, diseno.ID, cambios)
 	if err != nil {
-		return true
+		out.Line(idioma.T("· no se pudo reabrir %s · %s"), diseno.ID, err)
+		pendienteVisual(salida, cambios)
+		return nil
 	}
-	for _, o := range todas {
-		if o.ID == t.ID || !slices.Contains(o.DependeDe, t.ID) || !skills.TocaUI(o.TocarSolo) {
-			continue
-		}
-		if st, _ := state.Get(root, o.ID); st.Estado != state.Lista {
-			return false
+	r := reparar(t)
+	if r.Estado != "lista" {
+		out.Line(idioma.T("· %s no salió verde tras la crítica visual (%s) · queda abierta"), diseno.ID, r.Estado)
+		pendienteVisual(salida, cambios)
+		return &r
+	}
+	if s, err := room.Integrar(ctx, root, diseno.ID); err != nil {
+		out.Line(idioma.T("· %s corregida pero no se pudo reintegrar · %s"), diseno.ID, s)
+		pendienteVisual(salida, cambios)
+		return &r
+	}
+	ok, cambios, tk = rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-2"), pide)
+	gastar(rv.ex, tk)
+	if ok {
+		out.Line(idioma.T("✓ revisión visual conforme tras corregir %s"), diseno.ID)
+		return &r
+	}
+	pendienteVisual(salida, cambios)
+	return &r
+}
+
+// pendienteVisual deja la crítica que nadie resolvió para el humano.
+func pendienteVisual(dir, cambios string) {
+	f := filepath.Join(dir, "pendiente.md")
+	if err := os.MkdirAll(dir, 0o755); err == nil {
+		_ = os.WriteFile(f, []byte(cambios+"\n"), 0o644)
+	}
+	out.Line(idioma.T("⚠ la revisión visual sigue pidiendo cambios · no frena la entrega · revisa %s"), f)
+}
+
+// tareaDeDiseno es la raíz de la cadena de interfaz: la primera, por id,
+// que no depende de otra tarea de interfaz. Ahí viven la paleta y los
+// componentes que la crítica suele pedir cambiar.
+func tareaDeDiseno(uis []task.Task) task.Task {
+	slices.SortFunc(uis, func(a, b task.Task) int { return strings.Compare(a.ID, b.ID) })
+	for _, t := range uis {
+		if !slices.ContainsFunc(t.DependeDe, func(id string) bool {
+			return slices.ContainsFunc(uis, func(u task.Task) bool { return u.ID == id })
+		}) {
+			return t
 		}
 	}
-	return true
+	return uis[0]
+}
+
+// pedidoVisual es lo que el revisor compara contra las capturas: las
+// reglas del spec (dirección de diseño: paleta, tono, referencias; sin
+// ellas juzgaba contra su gusto genérico) y las pantallas construidas.
+func pedidoVisual(diseno task.Task, uis []task.Task) string {
+	var b strings.Builder
+	b.WriteString("The whole app as built in this run. Screens and design tasks:\n")
+	for _, t := range uis {
+		fmt.Fprintf(&b, "- %s\n", t.Titulo)
+	}
+	if reglas := plan.SepararNotas(diseno.Notas).Reglas; reglas != "" {
+		b.WriteString("\n" + reglas + "\n")
+	}
+	return b.String()
+}
+
+// reabrirVisual devuelve a pendiente la tarea de diseño con la crítica en
+// sus notas. listo_cuando no cambia: lo que se pide es que se vea.
+func reabrirVisual(root, id, cambios string) (task.Task, error) {
+	dir := config.TasksDir(root)
+	t, err := task.Load(dir, id)
+	if err != nil {
+		return t, err
+	}
+	st, err := state.Get(root, id)
+	if err != nil {
+		return t, err
+	}
+	t = conCriticaVisual(t, cambios)
+	if err := task.Save(dir, t); err != nil {
+		return t, err
+	}
+	return t, state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit})
+}
+
+func conCriticaVisual(t task.Task, cambios string) task.Task {
+	t.Notas = strings.TrimSpace(t.Notas) + "\n\n" + marcaVisual + "Your work went green, but a review of screenshots of the whole integrated app (phone and desktop) asks for these visual changes. Make them in the files you own; keep every test passing:\n" + cambios
+	return t
 }

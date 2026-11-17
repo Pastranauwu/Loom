@@ -1,11 +1,9 @@
 package main
 
 import (
-	"os"
+	"strings"
 	"testing"
 
-	"github.com/Pastranauwu/loom/internal/config"
-	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -37,29 +35,25 @@ func TestVeImagenes(t *testing.T) {
 	}
 }
 
-func TestUltimaDeUISoloRevisaElFinalDeLaCadena(t *testing.T) {
-	root := t.TempDir()
-	dir := config.TasksDir(root)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
+// La crítica va a la raíz de la cadena de interfaz: ahí viven paleta y
+// componentes. Una pantalla que depende de ella no es la de diseño.
+func TestTareaDeDisenoEsLaRaizDeLaInterfaz(t *testing.T) {
+	pantalla := task.Task{ID: "T-002", DependeDe: []string{"T-001"}}
+	diseno := task.Task{ID: "T-001", DependeDe: []string{"T-000"}} // T-000 no es de interfaz
+	if got := tareaDeDiseno([]task.Task{pantalla, diseno}); got.ID != "T-001" {
+		t.Errorf("tareaDeDiseno = %s, quiero T-001", got.ID)
 	}
-	diseno := task.Task{ID: "T-001", Titulo: "diseño", ListoCuando: "go test ./...", TocarSolo: []string{"static/base.css"}}
-	pantalla := task.Task{ID: "T-002", Titulo: "pantalla", ListoCuando: "go test ./...", TocarSolo: []string{"templates/a.html"}, DependeDe: []string{"T-001"}}
-	api := task.Task{ID: "T-003", Titulo: "api", ListoCuando: "go test ./...", TocarSolo: []string{"api/x.go"}, DependeDe: []string{"T-002"}}
-	for _, x := range []task.Task{diseno, pantalla, api} {
-		if err := task.Save(dir, x); err != nil {
-			t.Fatal(err)
-		}
+}
+
+// La reapertura visual deja la crítica y la marca (tope de una vez) y no
+// toca listo_cuando: lo que se pide es que se vea.
+func TestConCriticaVisualMarcaYNoTocaListoCuando(t *testing.T) {
+	x := conCriticaVisual(task.Task{ListoCuando: "go test ./...", Notas: "reglas"}, "más contraste")
+	if x.ListoCuando != "go test ./..." {
+		t.Errorf("listo_cuando cambió: %q", x.ListoCuando)
 	}
-	if ultimaDeUI(root, diseno) {
-		t.Error("el diseño tiene una pantalla pendiente detrás: no se revisa todavía")
-	}
-	if !ultimaDeUI(root, pantalla) {
-		t.Error("la pantalla es la última de interfaz (la api no dibuja)")
-	}
-	_ = state.Save(root, state.State{ID: "T-002", Estado: state.Lista})
-	if !ultimaDeUI(root, diseno) {
-		t.Error("con la pantalla lista, rehacer el diseño sí se revisa")
+	if !strings.Contains(x.Notas, marcaVisual) || !strings.Contains(x.Notas, "más contraste") || !strings.HasPrefix(x.Notas, "reglas") {
+		t.Errorf("notas sin crítica o sin marca: %q", x.Notas)
 	}
 }
 

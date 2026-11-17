@@ -198,7 +198,7 @@ func Create(ctx context.Context, root, id, base string) (Room, error) {
 			Aviso("las dependencias no instalan de cero en " + id + " · sigue con el entorno heredado · " + tail(err.Error()))
 		}
 	}
-	puerto, err := freePort()
+	puerto, err := FreePort()
 	if err != nil {
 		return fail(err)
 	}
@@ -266,7 +266,7 @@ func Ensure(ctx context.Context, root, id, base string) (Room, error) {
 			}
 		}
 	}
-	puerto, err := freePort()
+	puerto, err := FreePort()
 	if err != nil {
 		return Room{}, err
 	}
@@ -327,9 +327,9 @@ func Soltar(ctx context.Context, root, id string) {
 	_, _ = git(ctx, root, "worktree", "prune")
 }
 
-// freePort returns a port that was free a moment ago. Ports are
+// FreePort returns a port that was free a moment ago. Ports are
 // assigned, never fixed.
-func freePort() (int, error) {
+func FreePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err

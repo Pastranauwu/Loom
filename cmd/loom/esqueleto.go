@@ -339,7 +339,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			// de archivo sin estilo, dijo que las capturas estaban viejas y
 			// le creyó al código dos veces seguidas
 			if len(problemas) == 0 && len(res.Tareas) == 0 && len(antes) > 0 {
-				if rv, ok := revisorVisualPara(root, cfg, ex).(revisorVisualEnBucle); ok {
+				if rv := revisorVisualPara(root, cfg, ex); rv != nil {
 					cumple, cambios, tk := rv.juzgar(ctx, r.Path, antes, pedido)
 					reg.Registrar(rv.ex.Name(), tk.Gasto())
 					if !cumple {
