@@ -1,0 +1,22 @@
+name: Feature request
+description: Something loom should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problem
+      description: What happened in a real run that loom did not handle. A measured failure beats a hypothetical one.
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Proposal
+    validations:
+      required: true
+  - type: textarea
+    id: verificacion
+    attributes:
+      label: How would code verify it?
+      description: loom does not rely on a prompt being obeyed. What command or check would enforce this?

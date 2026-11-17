@@ -1,5 +1,9 @@
 # loom
 
+[![ci](https://github.com/Pastranauwu/Loom/actions/workflows/ci.yml/badge.svg)](https://github.com/Pastranauwu/Loom/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Pastranauwu/Loom)](https://github.com/Pastranauwu/Loom/releases/latest)
+[![license](https://img.shields.io/github/license/Pastranauwu/Loom)](LICENSE)
+
 > Spanish edition. The main README is [README.md](README.md) (English). Keys and flags are English by default (`title`, `done_when`, `only_touch`, `weight: light|medium|heavy`, `--agents`, `--review`, `--merge`, `--background`, `--retry`, `--all`); the Spanish names used below keep working as silent aliases.
 
 **Declara qué software debe existir. loom decide cómo construirlo y no lo

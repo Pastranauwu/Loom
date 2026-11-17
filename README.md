@@ -1,5 +1,9 @@
 # loom
 
+[![ci](https://github.com/Pastranauwu/Loom/actions/workflows/ci.yml/badge.svg)](https://github.com/Pastranauwu/Loom/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Pastranauwu/Loom)](https://github.com/Pastranauwu/Loom/releases/latest)
+[![license](https://img.shields.io/github/license/Pastranauwu/Loom)](LICENSE)
+
 AI coding agents hallucinate, touch forbidden files, and claim "done!" while breaking production. `loom` is a deterministic, spec-driven orchestrator that locks Claude Code, Codex, and OpenCode inside isolated git worktrees, runs blind examiner tests, and blocks PRs until every gate passes.
 
 ![demo](docs/demo.gif)
