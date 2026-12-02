@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Pastranauwu/loom/internal/budget"
+	"github.com/Pastranauwu/loom/internal/idioma"
 )
 
 // Ventanas soportadas, de menor a mayor.
@@ -196,9 +197,9 @@ func LineaVentanas(r *Registro, proveedor string) string {
 			tope = limites[v]
 		}
 		if tope > 0 {
-			partes = append(partes, v+" "+budget.Barra(gasto, tope))
+			partes = append(partes, idioma.T(v)+" "+budget.Barra(gasto, tope))
 		} else if gasto > 0 {
-			partes = append(partes, v+" "+budget.FormatearGasto(gasto))
+			partes = append(partes, idioma.T(v)+" "+budget.FormatearGasto(gasto))
 		}
 	}
 	if len(partes) == 0 {

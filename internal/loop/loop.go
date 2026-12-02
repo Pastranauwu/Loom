@@ -78,17 +78,6 @@ type Examinador interface {
 // decía la tarea (happy path, caso exacto del test). Un revisor que
 // pide cambios deja la tarea roja y su veredicto entra como contexto
 // del intento siguiente — es revisión temprana por tarea, no al final.
-// TopeVisual es cuántas veces la revisión visual puede devolver una
-// tarea. Después se acepta lo que haya: el gusto de un modelo no debe
-// quemar todos los intentos.
-const TopeVisual = 2
-
-// RevisorVisual levanta la interfaz del cuarto, la captura y juzga si
-// cumple lo que pide la tarea. Degrada en abierto: sin capturas aprueba.
-type RevisorVisual interface {
-	Revisar(ctx context.Context, cuarto room.Room, tarea task.Task, intento int) (aprobada bool, cambios string, tokens Tokens)
-}
-
 type Revisor interface {
 	// Revisar devuelve si la tarea puede darse por cumplida y, si no,
 	// qué corregir. El diff es el trabajo acumulado desde la base.
@@ -101,6 +90,7 @@ type Request struct {
 	Prompt       string
 	AllowedGlobs []string
 	Model        string
+	Effort       string // "" = el default del CLI
 	Timeout      time.Duration
 	Env          []string
 	// Texto pide un agente sin herramientas que solo responde (el
@@ -131,6 +121,7 @@ type Options struct {
 	Room           room.Room
 	Task           task.Task
 	Model          string
+	Effort         string        // esfuerzo del implementador; "" = default del CLI
 	Base           string        // rama base para el diff de símbolos
 	PatronesPrueba []string      // rutas de prueba que nunca se editan
 	AgentTimeout   time.Duration // timeout de cada invocación del agente
@@ -188,11 +179,6 @@ type Options struct {
 	// se inyecta como contexto del siguiente. Su gasto cuenta igual que
 	// el del agente (presupuesto y ventanas).
 	Revisor Revisor
-
-	// RevisorVisual, si no es nil, mira capturas de la interfaz después
-	// de que el código pasó pruebas y revisor, en las tareas que tocan
-	// archivos de interfaz. Como mucho TopeVisual críticas por tarea.
-	RevisorVisual RevisorVisual
 
 	// Presupuesto, si no es nil, recibe el gasto de cada intento. Devuelve
 	// false cuando la corrida ya quemó su tope: el bucle se detiene con el
@@ -313,15 +299,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	// llamada, pero el número que se registra sigue la cuenta de la tarea
 	// para que un intento nuevo no pise el intento-N.log de otro
 	previos, _ := ReadAttempts(o.Root, o.Task.ID)
-	// las críticas visuales ya recibidas cuentan contra el tope aunque se
-	// haya escalado o retomado: un modelo exigente no quema intentos
-	rechazosVisuales := 0
 	anclaPrevia := "" // archivo:línea del último rechazo del revisor
-	for _, p := range previos {
-		if p.Revision != nil && p.Revision.Visual != "" {
-			rechazosVisuales++
-		}
-	}
 
 	// tope por tarea, no por llamada: escalar, retomar y --reintentar
 	// vuelven a llamar a Run, y un límite de 3 terminó en 15 intentos.
@@ -506,6 +484,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			Prompt:       completo,
 			AllowedGlobs: o.Task.TocarSolo,
 			Model:        o.Model,
+			Effort:       o.Effort,
 			Timeout:      o.AgentTimeout,
 			Env:          o.Env,
 			Avance:       anotar,
@@ -705,8 +684,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		// intento queda rojo y su veredicto va al prompt siguiente.
 		// Degrada en abierto: un revisor que no responde no frena
 		// trabajo que ya está verde.
-		visual := o.RevisorVisual != nil && skills.TocaUI(o.Task.TocarSolo) && rechazosVisuales < TopeVisual
-		if code != nil && *code == 0 && (o.Revisor != nil || visual) {
+		if code != nil && *code == 0 && o.Revisor != nil {
 			avisar(intento, FaseRevision)
 			inicioRev := time.Now()
 			var rev Tokens
@@ -758,18 +736,6 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 					return Outcome{Verde: false, Intentos: intento, UltimoError: motivo, Pregunta: pregunta, NoEscalar: true}, nil
 				} else if !aprobada {
 					anclaPrevia = ancla
-				}
-			}
-			// el código está bien: falta que se vea. Solo lo mira quien ve
-			// capturas; las pruebas de UI no saben si un efecto se nota
-			if aprobada && visual {
-				okV, cambiosV, tk := o.RevisorVisual.Revisar(ctx, o.Room, o.Task, intento)
-				gastar(tk)
-				if !okV {
-					rechazosVisuales++
-					aprobada = false
-					a.Revision = &Revision{Aprobada: false, Visual: cambiosV}
-					motivo = "the visual review (phone-size screenshots of your screen) asks for changes:\n" + cambiosV
 				}
 			}
 			cerrar()

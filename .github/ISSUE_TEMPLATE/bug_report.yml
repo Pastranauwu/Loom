@@ -1,0 +1,38 @@
+name: Bug report
+description: Something loom did wrong
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: loom version
+      description: Output of `loom --version`
+    validations:
+      required: true
+  - type: input
+    id: entorno
+    attributes:
+      label: OS and executor
+      placeholder: "Linux, claude"
+    validations:
+      required: true
+  - type: textarea
+    id: comando
+    attributes:
+      label: Command and output
+      description: What you ran and what loom printed. Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Spec, contract or logs
+      description: The relevant part of `loom.spec.yml`, `.loom/tasks/T-00N.md` or `.loom/runs/<task>/`.
+      render: text

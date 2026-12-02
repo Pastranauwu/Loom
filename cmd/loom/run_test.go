@@ -400,3 +400,11 @@ func TestModeloExaminadorSinModelos(t *testing.T) {
 		t.Errorf("con modelos = %q, quiero el medio", m)
 	}
 }
+
+func TestEsfuerzoPeso(t *testing.T) {
+	for peso, quiero := range map[string]string{"liviana": "low", "media": "medium", "pesada": ""} {
+		if g := esfuerzoPeso(peso); g != quiero {
+			t.Errorf("%s: %q, quiero %q", peso, g, quiero)
+		}
+	}
+}

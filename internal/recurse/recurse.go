@@ -903,7 +903,7 @@ func joinTexto(partes ...string) string {
 // paralela que encadenar, es una sola rama que va acumulando).
 func integrar(roomPath, rama, id string) error {
 	cmd := exec.Command("git", "-c", "user.name=loom", "-c", "user.email=loom@local",
-		"merge", "--no-ff", "-m", "loom: integra "+id, rama)
+		"merge", "--no-ff", "-m", "chore(loom): integra "+id, rama)
 	cmd.Dir = roomPath
 	out, err := cmd.CombinedOutput()
 	if err == nil {

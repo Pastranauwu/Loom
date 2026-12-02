@@ -51,4 +51,18 @@ func TestPanelPestanasYScroll(t *testing.T) {
 	if upd.(panelModel).tab != 0 {
 		t.Fatalf("clic en tareas debe cambiar a tab 0, tab=%d", upd.(panelModel).tab)
 	}
+
+	// git: tercera pestaña, por tecla, por clic y dando la vuelta con tab
+	upd, _ = m.Update(panelGit("* \x1fa1b2c3d\x1f11 nov\x1fHEAD -> main, tag: v1.0.0, origin/HEAD\x1ffeat(git)!: release\n|\\\n* \x1f0000000\x1f10 nov\x1f\x1finicio\n"))
+	m = upd.(panelModel).tecla("3")
+	if v := stripANSI(m.View()); m.tab != 2 || !strings.Contains(v, "── 11 nov ──") || !strings.Contains(v, "a1b2  feat     ! git release ‹main›") || !strings.Contains(v, "── 10 nov ──") || strings.Contains(v, "HEAD") || !strings.Contains(v, "inicio") {
+		t.Fatalf("la pestaña git debe mostrar el historial:\n%s", v)
+	}
+	if m = m.tecla("tab"); m.tab != 0 {
+		t.Fatalf("tab desde git vuelve a tareas, tab=%d", m.tab)
+	}
+	upd, _ = m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress, X: 30, Y: 0})
+	if upd.(panelModel).tab != 2 {
+		t.Fatalf("clic a la derecha debe abrir git, tab=%d", upd.(panelModel).tab)
+	}
 }

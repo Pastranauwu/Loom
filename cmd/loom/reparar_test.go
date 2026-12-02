@@ -78,3 +78,44 @@ func TestRepararReabreALaAutoraDeUnaPruebaDeIntegracion(t *testing.T) {
 		t.Errorf("las notas no nombran la prueba: %q", r.Notas)
 	}
 }
+
+// up repara sola cuando hay una única responsable y solo una vez: una
+// tarea que ya trae la nota de reparación vuelve al humano.
+func TestAutoReparableSoloUnaResponsableYUnaVez(t *testing.T) {
+	tareas := []task.Task{
+		{ID: "T-001", TocarSolo: []string{"src/pago.ts"}},
+		{ID: "T-002", TocarSolo: []string{"src/otro.ts"}},
+	}
+	f := ship.Fallo{Comando: "npx vitest run", Pruebas: []string{"tests/pago.test.ts"}}
+	if id := autoReparable(tareas, f); id != "T-001" {
+		t.Fatalf("autoReparable = %q, quiero T-001", id)
+	}
+	tareas[0] = reabierta(tareas[0], f)
+	if id := autoReparable(tareas, f); id != "" {
+		t.Errorf("ya reparada una vez, no se reabre sola: %q", id)
+	}
+	tareas[1].TocarSolo = []string{"lib/pago.ts"}
+	tareas[0].Notas = ""
+	if id := autoReparable(tareas, f); id != "" {
+		t.Errorf("con dos responsables decide el humano: %q", id)
+	}
+}
+
+func TestIdEnCorridaExigeUnaResponsableIntegradaYSinReparar(t *testing.T) {
+	f := ship.Fallo{Pruebas: []string{"tests/a.test.ts"}}
+	a := task.Task{ID: "T-001", TocarSolo: []string{"src/a.ts"}}
+	if id := idEnCorrida([]task.Task{a}, f, map[string]bool{"T-001": true}); id != "T-001" {
+		t.Errorf("id = %q, quiero T-001", id)
+	}
+	if id := idEnCorrida([]task.Task{a}, f, map[string]bool{}); id != "" {
+		t.Errorf("sin integrar no se repara en la corrida: %q", id)
+	}
+	a.Notas = marcaReparar + "ya"
+	if id := idEnCorrida([]task.Task{a}, f, map[string]bool{"T-001": true}); id != "" {
+		t.Errorf("una segunda vuelta es del humano: %q", id)
+	}
+	b := task.Task{ID: "T-002", TocarSolo: []string{"lib/a.ts"}}
+	if id := idEnCorrida([]task.Task{{ID: "T-001", TocarSolo: []string{"src/a.ts"}}, b}, f, map[string]bool{"T-001": true, "T-002": true}); id != "" {
+		t.Errorf("con dos candidatas solo se avisa: %q", id)
+	}
+}

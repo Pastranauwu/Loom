@@ -257,7 +257,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 		// verde sin cambios propios (un esqueleto que solo planeó cambios
 		// a código existente): no hay nada que integrar, no es un fallo
 		if _, err := gitRun(roomPath, "diff", "--quiet", baseTarea, "HEAD"); err == nil {
-			apuntar(Paso{"esclusa " + t.ID, true, "sin cambios propios · se omite"})
+			apuntar(Paso{"esclusa " + t.ID, true, idioma.T("sin cambios propios · se omite")})
 			continue
 		}
 		conCambios = append(conCambios, t)
@@ -279,7 +279,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 			apuntar(Paso{"esclusa " + t.ID, false, r.PrimerMotivo()})
 			return e
 		}
-		apuntar(Paso{"esclusa " + t.ID, true, "lista para integrar"})
+		apuntar(Paso{"esclusa " + t.ID, true, idioma.T("lista para integrar")})
 	}
 	ordenadas = conCambios
 	if len(ordenadas) == 0 {
@@ -319,7 +319,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 		_ = limpiarEntrega(o.Root, path)
 	}()
 	e.Rama = RamaEntrega
-	apuntar(Paso{"rama de entrega", true, RamaEntrega + " desde " + target})
+	apuntar(Paso{"rama de entrega", true, fmt.Sprintf(idioma.T("%s desde %s"), RamaEntrega, target)})
 
 	// 3. un commit por tarea, en orden de dependencia
 	for _, t := range ordenadas {
@@ -368,59 +368,8 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 	for i, t := range ordenadas {
 		ids[i] = t.ID
 	}
-	if err := room.InstalarDependencias(ctx, path, ids...); err != nil {
-		apuntar(Paso{"integradas", false, err.Error()})
+	if !compuertasDelConjunto(ctx, o, &e, path, target, ids, apuntar) {
 		return e
-	}
-	pruebas := strings.TrimSpace(o.Config.Pruebas)
-	if pruebas == "" {
-		apuntar(Paso{"integradas", true, idioma.T("sin comando de pruebas en config.yml · no se verificó el conjunto")})
-	} else if crudo, salida, ok := correrPruebasCrudo(ctx, path, pruebas, o.Timeout); !ok {
-		// una suite que ya estaba roja en la base no dice nada del
-		// conjunto por su código de salida: lo que frena son los fallos
-		// que la base no tenía
-		detalle, mismos := mismosFallosQueLaBase(ctx, path, target, pruebas, o.Timeout, crudo)
-		if !mismos {
-			e.Fallo = falloDe(path, "integradas", pruebas, salida, crudo)
-			// sin el nombre de la prueba, la aserción sola no dice dónde mirar
-			if detalle == "" && len(e.Fallo.Nombres) > 0 {
-				detalle = unir(e.Fallo.Nombres) + " · "
-			}
-			apuntar(Paso{"integradas", false,
-				"las tareas pasan por separado pero el conjunto falla · " + detalle + salida})
-			return e
-		}
-		apuntar(Paso{"integradas", true, detalle})
-	} else {
-		apuntar(Paso{"integradas", true, pruebas})
-	}
-	for _, command := range o.Acceptance {
-		// las imágenes son del paso docker, fuera del sandbox y solo en release
-		if esDocker(command) {
-			motivo := idioma.T("omitido · docker solo corre con --release")
-			if o.Release {
-				motivo = idioma.T("lo construye el paso docker")
-			}
-			apuntar(Paso{"aceptación", true, command + " · " + motivo})
-			continue
-		}
-		if crudo, salida, ok := correrPruebasCrudo(ctx, path, command, o.Timeout); !ok {
-			// vitest sin archivos cierra con su lista de exclusiones: el
-			// motivo real es que la prueba no existe en lo entregado
-			if f := task.PruebaSinEscribir(path, command); f != "" {
-				salida = "la prueba " + f + " no existe · ninguna tarea entregada la escribe (¿se borró o no corrió la tarea final?)"
-			} else if avisos := spec.AceptacionSinPrueba(path, spec.Spec{Acceptance: []spec.Acceptance{{Command: command}}}, nil); len(avisos) > 0 {
-				// un id de módulo que no existe se ve como "errors=1"
-				salida = avisos[0].Message
-			}
-			e.Fallo = falloDe(path, "aceptación", command, salida, crudo)
-			if len(e.Fallo.Nombres) > 0 {
-				salida = unir(e.Fallo.Nombres) + " · " + salida
-			}
-			apuntar(Paso{"aceptación", false, command + " · " + salida})
-			return e
-		}
-		apuntar(Paso{"aceptación", true, command})
 	}
 
 	if o.Release {
@@ -599,6 +548,99 @@ func unSoloCommit(roomPath, base string) bool {
 // roomPathDe devuelve la ruta del cuarto de un id.
 func roomPathDe(root, id string) string { return filepath.Join(room.Dir(root), id) }
 
+// compuertasDelConjunto corre la suite y la aceptación del spec sobre
+// path. Con base vacía no compara contra nada: la suite sale verde o frena.
+func compuertasDelConjunto(ctx context.Context, o OpcionesEntrega, e *Entrega, path, base string, heredar []string, apuntar func(Paso)) bool {
+	if err := room.InstalarDependencias(ctx, path, heredar...); err != nil {
+		apuntar(Paso{"integradas", false, err.Error()})
+		return false
+	}
+	pruebas := strings.TrimSpace(o.Config.Pruebas)
+	if pruebas == "" {
+		apuntar(Paso{"integradas", true, idioma.T("sin comando de pruebas en config.yml · no se verificó el conjunto")})
+	} else if crudo, salida, ok := correrPruebasCrudo(ctx, path, pruebas, o.Timeout); !ok {
+		// una suite que ya estaba roja en la base no dice nada del
+		// conjunto por su código de salida: lo que frena son los fallos
+		// que la base no tenía
+		detalle, mismos := "", false
+		if base != "" {
+			detalle, mismos = mismosFallosQueLaBase(ctx, path, RamaEntrega, base, pruebas, o.Timeout, crudo)
+		}
+		if !mismos {
+			e.Fallo = falloDe(path, "integradas", pruebas, salida, crudo)
+			// sin el nombre de la prueba, la aserción sola no dice dónde mirar
+			if detalle == "" && len(e.Fallo.Nombres) > 0 {
+				detalle = unir(e.Fallo.Nombres) + " · "
+			}
+			apuntar(Paso{"integradas", false,
+				"las tareas pasan por separado pero el conjunto falla · " + detalle + salida})
+			return false
+		}
+		apuntar(Paso{"integradas", true, detalle})
+	} else {
+		apuntar(Paso{"integradas", true, pruebas})
+	}
+	for _, command := range o.Acceptance {
+		// las imágenes son del paso docker, fuera del sandbox y solo en release
+		if esDocker(command) {
+			motivo := idioma.T("omitido · docker solo corre con --release")
+			if o.Release {
+				motivo = idioma.T("lo construye el paso docker")
+			}
+			apuntar(Paso{"aceptación", true, command + " · " + motivo})
+			continue
+		}
+		if crudo, salida, ok := correrPruebasCrudo(ctx, path, command, o.Timeout); !ok {
+			// vitest sin archivos cierra con su lista de exclusiones: el
+			// motivo real es que la prueba no existe en lo entregado
+			if f := task.PruebaSinEscribir(path, command); f != "" {
+				salida = "la prueba " + f + " no existe · ninguna tarea entregada la escribe (¿se borró o no corrió la tarea final?)"
+			} else if avisos := spec.AceptacionSinPrueba(path, spec.Spec{Acceptance: []spec.Acceptance{{Command: command}}}, nil); len(avisos) > 0 {
+				// un id de módulo que no existe se ve como "errors=1"
+				salida = avisos[0].Message
+			}
+			e.Fallo = falloDe(path, "aceptación", command, salida, crudo)
+			if len(e.Fallo.Nombres) > 0 {
+				salida = unir(e.Fallo.Nombres) + " · " + salida
+			}
+			apuntar(Paso{"aceptación", false, command + " · " + salida})
+			return false
+		}
+		apuntar(Paso{"aceptación", true, command})
+	}
+	return true
+}
+
+// VerificarBase prueba el feature donde ya quedó: con todas las tareas
+// en la base (un merge a mano, loom_patch) ya no hay qué entregar, y sin
+// esto el registro de una entrega frenada nunca se reescribía y `archive`
+// quedaba bloqueado. Corre suite y aceptación sobre la base; el ruido no,
+// porque lo integró una persona.
+func VerificarBase(ctx context.Context, o OpcionesEntrega) Entrega {
+	var e Entrega
+	defer func() { _ = guardarAceptacion(o.Root, aceptacionDe(o, e)) }()
+	if o.Timeout <= 0 {
+		o.Timeout = DefaultTimeout
+	}
+	apuntar := func(p Paso) {
+		e.Pasos = append(e.Pasos, p)
+		if o.Progreso != nil {
+			o.Progreso(p)
+		}
+	}
+	path := roomPathDe(o.Root, "_verifica")
+	_, _ = gitRun(o.Root, "worktree", "remove", "--force", path)
+	if out, err := gitRun(o.Root, "worktree", "add", "--detach", path, o.Base); err != nil {
+		apuntar(Paso{"base", false, tail(out)})
+		return e
+	}
+	defer func() { _, _ = gitRun(o.Root, "worktree", "remove", "--force", path) }()
+	e.Rama = o.Base
+	apuntar(Paso{"base", true, fmt.Sprintf(idioma.T("las %d tareas ya están en %s · se prueba ahí"), len(o.Tareas), o.Base)})
+	e.Aprobado = compuertasDelConjunto(ctx, o, &e, path, "", nil, apuntar)
+	return e
+}
+
 // limpiarEntrega borra el worktree y la rama de entrega de una corrida
 // anterior, para que `worktree add` no choque.
 func limpiarEntrega(root, path string) error {
@@ -662,12 +704,27 @@ func pruebasFallidas(salida string) map[string]bool {
 	return fallos
 }
 
+// FalloDeConjunto corre la suite en dir, un worktree sobre rama con sus
+// dependencias, y devuelve el fallo que base no tenía; nil si pasa o si
+// todo lo que falla ya fallaba en base. La usa run al cerrar cada oleada.
+func FalloDeConjunto(ctx context.Context, dir, rama, base, pruebas string, timeout time.Duration) *Fallo {
+	crudo, salida, ok := correrPruebasCrudo(ctx, dir, pruebas, timeout)
+	if ok {
+		return nil
+	}
+	if _, mismos := mismosFallosQueLaBase(ctx, dir, rama, base, pruebas, timeout, crudo); mismos {
+		return nil
+	}
+	return falloDe(dir, "integradas", pruebas, salida, crudo)
+}
+
 // mismosFallosQueLaBase corre la suite sobre la base, en el mismo worktree
 // (sus dependencias ya están), y reporta si todo lo que falla en el
 // conjunto ya fallaba ahí. Un proyecto con la suite roja desde antes no
 // podía entregar nunca; lo que el conjunto rompe de nuevo sigue frenando.
-// Sin nombres que comparar no hay veredicto y se frena.
-func mismosFallosQueLaBase(ctx context.Context, path, base, pruebas string, timeout time.Duration, crudo string) (string, bool) {
+// Sin nombres que comparar no hay veredicto y se frena. rama es la que
+// el worktree tenía y a la que vuelve.
+func mismosFallosQueLaBase(ctx context.Context, path, rama, base, pruebas string, timeout time.Duration, crudo string) (string, bool) {
 	conjunto := pruebasFallidas(crudo)
 	if len(conjunto) == 0 {
 		return "", false
@@ -676,7 +733,7 @@ func mismosFallosQueLaBase(ctx context.Context, path, base, pruebas string, time
 		return "", false
 	}
 	enBase, _, ok := correrPruebasCrudo(ctx, path, pruebas, timeout)
-	if _, err := gitRun(path, "checkout", "--quiet", RamaEntrega); err != nil || ok {
+	if _, err := gitRun(path, "checkout", "--quiet", rama); err != nil || ok {
 		return "", false
 	}
 	previos := pruebasFallidas(enBase)

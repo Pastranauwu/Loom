@@ -307,6 +307,15 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		}
 	}
 
+	// las dependencias de _integra se instalan una vez, con la primera suite
+	instalar := sync.OnceValue(func() error {
+		ids := make([]string, 0, len(integrada))
+		for id := range integrada {
+			ids = append(ids, id)
+		}
+		return room.InstalarDependencias(ctx, filepath.Join(room.Dir(root), "_integra"), ids...)
+	})
+
 	base := cfg.Base
 	if tieneDeps {
 		if err := room.ResetIntegration(ctx, root, cfg.Base); err != nil {
@@ -392,11 +401,12 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		if !tieneDeps {
 			if sinSaldo {
 				pendientesSinSaldo()
-				break
+				return results
 			}
 			continue
 		}
 		sort.Slice(verdes, func(i, j int) bool { return verdes[i].ID < verdes[j].ID })
+		nuevas := 0
 		for _, v := range verdes {
 			if salida, err := room.Integrar(ctx, root, v.ID); err != nil {
 				results = append(results, runResult{
@@ -406,13 +416,109 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 				continue
 			}
 			integrada[v.ID] = true
+			nuevas++
+		}
+		if nuevas > 0 {
+			if r := suiteDeOla(ctx, root, cfg, aprobadas, integrada, instalar, func(t task.Task) runResult {
+				return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
+			}); r != nil {
+				for i := range results {
+					if results[i].ID == r.ID {
+						results[i] = *r
+					}
+				}
+			}
 		}
 		if sinSaldo {
 			pendientesSinSaldo()
-			break
+			return results
+		}
+	}
+	if ctx.Err() != nil {
+		return results
+	}
+	gastar := func(e executor.Executor, tk loop.Tokens) {
+		ventanasReg.Registrar(e.Name(), tk.Gasto())
+		presupuesto.Gastar(tk.Gasto())
+	}
+	if r := visualFinal(ctx, root, cfg, ex, aprobadas, tieneDeps, instalar, gastar, func(t task.Task) runResult {
+		return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
+	}); r != nil {
+		for i := range results {
+			if results[i].ID == r.ID {
+				results[i] = *r
+			}
 		}
 	}
 	return results
+}
+
+// suiteDeOla corre la suite completa sobre lo integrado al cerrar una
+// oleada y avisa de los fallos que la base no tenía, con la probable
+// responsable: fresca, y antes de que otras tareas se apoyen en ella.
+// Con una sola responsable la reabre y la repara una vez dentro de la
+// corrida (reparar); devuelve su resultado nuevo. Sin `pruebas` no hace
+// nada y lo que no puede preparar lo dice y sigue: nunca frena la corrida.
+func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas []task.Task, integrada map[string]bool, instalar func() error, reparar func(task.Task) runResult) *runResult {
+	pruebas := strings.TrimSpace(cfg.Pruebas)
+	if pruebas == "" || cfg.Base == "" {
+		return nil
+	}
+	if err := instalar(); err != nil {
+		out.Line(idioma.T("· no se pudo preparar la rama de integración para la suite · %s · el conjunto se prueba al entregar"), err)
+		return nil
+	}
+	timeout := ship.DefaultTimeout
+	if cfg.TimeoutPruebas > 0 {
+		timeout = time.Duration(cfg.TimeoutPruebas) * time.Second
+	}
+	f := ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout)
+	if f == nil {
+		return nil
+	}
+	cuales := strings.Join(f.Nombres, ", ")
+	if cuales == "" {
+		cuales = f.Salida
+	}
+	id := idEnCorrida(aprobadas, *f, integrada)
+	if id != "" {
+		if st, err := state.Get(root, id); err != nil || st.Estado != state.Lista {
+			id = ""
+		}
+	}
+	if id == "" {
+		out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s"), cuales)
+		if ids := responsables(aprobadas, f.Pruebas); len(ids) > 0 {
+			out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
+		}
+		return nil
+	}
+	out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s · %s se reabre dentro de la corrida"), cuales, id)
+	t, err := reabrir(root, id, *f)
+	if err != nil {
+		out.Line(idioma.T("· no se pudo reabrir %s · %s · reábrela con loom reparar"), id, err)
+		return nil
+	}
+	for i := range aprobadas {
+		if aprobadas[i].ID == id {
+			aprobadas[i] = t // ya lleva la marca: no se repara dos veces
+		}
+	}
+	r := reparar(t)
+	if r.Estado != "lista" {
+		out.Line(idioma.T("· %s no salió verde al repararla (%s) · queda abierta para loom reparar"), id, r.Estado)
+		return &r
+	}
+	if salida, err := room.Integrar(ctx, root, id); err != nil {
+		out.Line(idioma.T("· %s reparada pero no se pudo reintegrar · %s · queda para la entrega"), id, salida)
+		return &r
+	}
+	if ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout) != nil {
+		out.Line(idioma.T("· el conjunto sigue fallando tras reparar %s · queda para loom reparar o la entrega"), id)
+		return &r
+	}
+	out.Line(idioma.T("✓ el conjunto pasa tras reparar %s"), id)
+	return &r
 }
 
 // rechazarUsaHuerfano saca las tareas que consumen una firma que ningún
@@ -682,6 +788,7 @@ func (a agenteExecutor) Run(ctx context.Context, req loop.Request) (loop.Result,
 		Prompt:       req.Prompt,
 		AllowedGlobs: req.AllowedGlobs,
 		Model:        req.Model,
+		Effort:       req.Effort,
 		Timeout:      req.Timeout,
 		Env:          req.Env,
 		Sesion:       req.Sesion,
@@ -1180,6 +1287,7 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		Room:               r,
 		Task:               t,
 		Model:              modeloTarea,
+		Effort:             esfuerzoPeso(cfg.PesoInicial(t.Peso)),
 		Base:               base,
 		PatronesPrueba:     patronesPruebaTarea(cfg, root, t),
 		AgentTimeout:       agentTimeout,
@@ -1203,9 +1311,9 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		opts.Ventanas = ventanasReg
 		// el revisor solo en tareas planas: la recursión ya tiene su
 		// supervisor, y revisar dos veces la misma hoja gasta doble.
-		opts.Revisor = revisorParaBucle(root, cfg, ex)
-		if ultimaDeUI(root, t) {
-			opts.RevisorVisual = revisorVisualPara(root, cfg, exTarea)
+		// una tarea liviana no gasta una llamada de revisor por intento verde
+		if cfg.PesoInicial(t.Peso) != "liviana" {
+			opts.Revisor = revisorParaBucle(root, cfg, ex)
 		}
 	}
 	opts.Proveedor = exTarea.Name()
@@ -1262,6 +1370,7 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 			escalado := opts
 			escalado.Task = t
 			escalado.Model = m
+			escalado.Effort = "" // el escalón sube de modelo y de esfuerzo
 			exEscalado := ejecutorPara(exTarea, m)
 			escalado.Agent = agenteExecutor{exEscalado}
 			escalado.Proveedor = exEscalado.Name()
@@ -1572,4 +1681,16 @@ func (t *topeTarea) Motivo() string {
 		return ""
 	}
 	return fmt.Sprintf(idioma.T("%s pasó su tope de %s tokens (tope_tokens_tarea) · el contrato suele estar mal: revisa listo_cuando y tocar_solo antes de reintentar"), t.id, budget.FormatearGasto(t.tope))
+}
+
+// esfuerzoPeso es el esfuerzo del implementador según el peso de la tarea:
+// lo liviano no necesita razonar a fondo; lo pesado va con el default.
+func esfuerzoPeso(peso string) string {
+	switch peso {
+	case "liviana":
+		return "low"
+	case "media":
+		return "medium"
+	}
+	return ""
 }

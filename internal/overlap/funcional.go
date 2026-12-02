@@ -143,7 +143,7 @@ func CheckFuncional(ctx context.Context, root string, res Resultado, a, b Suite,
 func commitDeArbol(ctx context.Context, root, arbol, ramaA, ramaB string) (string, error) {
 	args := []string{
 		"-c", "user.name=loom", "-c", "user.email=loom@local",
-		"commit-tree", arbol, "-m", "loom: fusión en seco para el nivel funcional",
+		"commit-tree", arbol, "-m", "chore(loom): fusión en seco para el nivel funcional",
 	}
 	for _, rama := range []string{ramaA, ramaB} {
 		sha, err := git(ctx, root, "rev-parse", "--verify", "--quiet", rama+"^{commit}")

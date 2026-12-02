@@ -1,5 +1,9 @@
 # loom
 
+[![ci](https://github.com/Pastranauwu/Loom/actions/workflows/ci.yml/badge.svg)](https://github.com/Pastranauwu/Loom/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Pastranauwu/Loom)](https://github.com/Pastranauwu/Loom/releases/latest)
+[![license](https://img.shields.io/github/license/Pastranauwu/Loom)](LICENSE)
+
 > Spanish edition. The main README is [README.md](README.md) (English). Keys and flags are English by default (`title`, `done_when`, `only_touch`, `weight: light|medium|heavy`, `--agents`, `--review`, `--merge`, `--background`, `--retry`, `--all`); the Spanish names used below keep working as silent aliases.
 
 **Declara qué software debe existir. loom decide cómo construirlo y no lo
@@ -29,6 +33,33 @@ PR
 
 Los agentes son parte de la ejecución, no la interfaz del producto. La
 coordinación ocurre mediante contratos, dependencias, interfaces, Git y pruebas.
+
+## El espacio de trabajo: `loom ide`
+
+```sh
+loom ide
+```
+
+![loom ide](docs/demo.gif)
+
+Un comando abre todo el espacio de trabajo en tmux. A la izquierda (2/3), una
+sesión de Claude ya conectada a loom por MCP: le hablas como a un tech lead,
+lee el mapa del repo, te entrevista sobre casos borde, escribe el spec, decide
+los permisos de cada tarea y lanza a los agentes. A la derecha (1/3), en vivo:
+
+- **Tareas:** el tablero con lo que hace cada agente; `enter` abre el contrato
+  de una tarea y sus intentos.
+- **Mapa:** los módulos del repo con las tareas en obra encima.
+- **Git:** el grafo de todas las ramas, qué se fusionó y cada versión.
+- **Consumo:** tokens y ventanas de cada CLI.
+- **F3** abre el tablero completo y **F1** la ayuda de teclas.
+
+`ctrl+b d` lo suelta y el trabajo sigue; `loom ide` otra vez te regresa a la
+misma sesión.
+
+Todo lo que hace el chat pasa por las mismas esclusas que la CLI: planea y
+lanza, pero quien decide qué está verde es el código, no el modelo. Necesita
+`tmux` y `claude` (Linux o macOS; Windows está en el roadmap).
 
 ## Quick start
 
@@ -82,8 +113,6 @@ Normalmente no necesitas definir tareas, archivos, agentes, interfaces ni
 comandos por tarea. El planificador genera esos detalles a partir del estado
 deseado y del repositorio. Si `ship: true`, `up` llega hasta la entrega; sin él,
 termina después de ejecutar las tareas.
-
-![demo](docs/demo.gif)
 
 ## Dos niveles de especificación
 
@@ -408,6 +437,7 @@ Flujo principal:
 
 | Comando | Qué hace |
 |---|---|
+| `loom ide` | Abre el espacio de trabajo: una sesión de Claude conectada a loom por MCP, con el tablero, el mapa y el consumo en vivo al lado. |
 | `loom up ["<petición>"]` | Sin petición, encuentra y aplica el spec del repo; con texto, genera un plan desde esa petición. Después ejecuta las tareas. `--ship` entrega. |
 | `loom apply [-f archivo]` | Lee un spec, completa/genera contratos y los guarda. `--dry-run` valida sin gastar tokens ni escribir; `--run` ejecuta después. |
 | `loom board` | Muestra tareas listas, en curso, detenidas y pendientes. |

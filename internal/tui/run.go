@@ -171,16 +171,17 @@ func (m runModel) View() string {
 		estiloApagado.Render(strconv.Itoa(hechos)+"/"+strconv.Itoa(len(m.filas))) + "\n\n")
 
 	cabecera := cuerpo.String()
-	// logo (6) + borde y relleno de la caja (4) + cabecera (3)
-	const marco = 13
+	// logo (6) + borde y relleno de la caja (4) + cabecera (3) + salto final (1)
+	const marco = 14
 	filas := m.renderFilas(false)
 	if m.alto > 0 && marco+strings.Count(filas, "\n") > m.alto {
 		// no cabe: sin logo y solo lo que está pasando. bubbletea corta
 		// por arriba lo que sobra, y con muchas tareas quedaban a la
 		// vista las pendientes del final y no las que trabajan
-		return caja(cabecera + strings.TrimRight(m.renderFilas(true), "\n"))
+		return caja(cabecera+strings.TrimRight(m.renderFilas(true), "\n")) + "\n"
 	}
-	return Logo(80) + "\n" + caja(cabecera+strings.TrimRight(filas, "\n"))
+	// "\n" final: al salir bubbletea borra la última línea y se llevaba el borde de abajo de la caja
+	return Logo(80) + "\n" + caja(cabecera+strings.TrimRight(filas, "\n")) + "\n"
 }
 
 // renderFilas pinta una línea por tarea. En compacto, las verdes y las

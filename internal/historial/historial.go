@@ -165,7 +165,7 @@ func Archivar(root, specPath string) (Entrada, error) {
 	if err := git(root, append([]string{"add", "-A", "--"}, rutas...)...); err != nil {
 		return Entrada{}, fmt.Errorf(idioma.T("archivado en %s pero git no pudo agregarlo · %w"), e.Dir, err)
 	}
-	if err := git(root, append([]string{"commit", "-q", "-m", "loom: archiva " + e.Nombre, "--"}, rutas...)...); err != nil {
+	if err := git(root, append([]string{"commit", "-q", "-m", "chore(loom): archiva " + e.Nombre, "--"}, rutas...)...); err != nil {
 		return Entrada{}, fmt.Errorf(idioma.T("archivado en %s pero el commit falló · %w"), e.Dir, err)
 	}
 	return e, nil

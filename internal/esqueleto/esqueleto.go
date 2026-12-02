@@ -82,7 +82,7 @@ type Pedido struct {
 	// no contra lo que ve el usuario.
 	Capturas []string
 	// SinSesion son las capturas de ruta iguales a otra (un redirect al
-	// login): el navegador de las rutas no lleva sesión.
+	// login): la semilla no creó la cuenta de capturas o el form no es estándar.
 	SinSesion []string
 	// SuiteRota es la cola de la suite del proyecto cuando ya falla en la
 	// base, antes de cualquier cambio; "" si pasa o no se pudo saber.
@@ -113,7 +113,7 @@ func Prompt(p Pedido, c plan.Contexto) string {
 		b.WriteString("If the request touches how it looks, your plan must change what you see there in a way that shows.\n")
 	}
 	if len(p.SinSesion) > 0 {
-		b.WriteString("\nThese route screenshots came out identical to another screen, most likely a redirect to the login: route captures carry no session. Your screens seed must create the user $SCREENS_USER / $SCREENS_PASSWORD and your screens script must log in with it and capture those screens itself into $CAPTURAS, or nobody will see them: " + strings.Join(p.SinSesion, ", ") + "\n")
+		b.WriteString("\nThese route screenshots came out identical to another screen, most likely a redirect to the login: loom signs in with $SCREENS_USER / $SCREENS_PASSWORD before shooting routes, so identical routes mean your screens seed did not create that user or the login form is not a standard one. Fix the seed, or log in from your screens script and capture those screens itself into $CAPTURAS: " + strings.Join(p.SinSesion, ", ") + "\n")
 	}
 	b.WriteString(`
 IF THE REPOSITORY ALREADY HAS CODE

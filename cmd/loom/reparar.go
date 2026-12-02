@@ -69,27 +69,77 @@ mal el código o la prueba vieja no es trabajo para el modelo liviano.`,
 					return fmt.Errorf(idioma.T("varias tareas tocan ese código: %s · di cuál con loom reparar T-00N"), strings.Join(ids, ", "))
 				}
 			}
-			t, err := task.Load(dir, id)
-			if err != nil {
-				return err
-			}
-			st, err := state.Get(root, id)
-			if err != nil {
-				return err
-			}
-			if st.Estado != state.Lista {
-				return fmt.Errorf(idioma.T("%s no está lista (estado %s) · reparar reabre tareas que ya habían salido verdes"), id, st.Estado)
-			}
-			if err := task.Save(dir, reabierta(t, *a.Fallo)); err != nil {
-				return err
-			}
-			if err := state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit}); err != nil {
-				return err
-			}
-			out.Line(idioma.T("· %s reabierta con el fallo de %s en su contrato · se reusa su cuarto"), id, a.Fallo.Paso)
-			return runCmd(1, "", "", true, false)
+			return repararTarea(root, id, *a.Fallo)
 		},
 	}
+}
+
+// repararTarea reabre una tarea lista con el fallo del conjunto en su
+// contrato y la corre de nuevo en su cuarto.
+func repararTarea(root, id string, f ship.Fallo) error {
+	if _, err := reabrir(root, id, f); err != nil {
+		return err
+	}
+	out.Line(idioma.T("· %s reabierta con el fallo de %s en su contrato · se reusa su cuarto"), id, f.Paso)
+	return runCmd(1, "", "", true, false)
+}
+
+// reabrir guarda el contrato con el fallo del conjunto y deja la tarea
+// lista como pendiente, con su cuarto, puerto y punto de partida.
+func reabrir(root, id string, f ship.Fallo) (task.Task, error) {
+	dir := config.TasksDir(root)
+	t, err := task.Load(dir, id)
+	if err != nil {
+		return t, err
+	}
+	st, err := state.Get(root, id)
+	if err != nil {
+		return t, err
+	}
+	if st.Estado != state.Lista {
+		return t, fmt.Errorf(idioma.T("%s no está lista (estado %s) · reparar reabre tareas que ya habían salido verdes"), id, st.Estado)
+	}
+	t = reabierta(t, f)
+	if err := task.Save(dir, t); err != nil {
+		return t, err
+	}
+	return t, state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit})
+}
+
+// idEnCorrida es la tarea que se repara dentro de la corrida: la única
+// responsable que ya está integrada y no se reparó antes.
+func idEnCorrida(listas []task.Task, f ship.Fallo, integrada map[string]bool) string {
+	if id := autoReparable(listas, f); integrada[id] {
+		return id
+	}
+	return ""
+}
+
+// marcaReparar abre la nota que reabierta deja en el contrato.
+const marcaReparar = "REPAIR. "
+
+// frenoConjunto es la entrega que frenó al probar el conjunto con una
+// sola tarea responsable: up la repara sola una vez.
+type frenoConjunto struct {
+	error
+	id    string
+	fallo ship.Fallo
+}
+
+// autoReparable dice qué tarea reabrir sin preguntar: una sola
+// responsable que no se haya reparado ya. Una segunda vuelta sobre el
+// mismo contrato es del humano.
+func autoReparable(listas []task.Task, f ship.Fallo) string {
+	ids := responsables(listas, f.Pruebas)
+	if len(ids) != 1 {
+		return ""
+	}
+	for _, t := range listas {
+		if t.ID == ids[0] && !strings.Contains(t.Notas, marcaReparar) {
+			return t.ID
+		}
+	}
+	return ""
 }
 
 // responsables son las tareas que tocan el código que cubre una prueba
@@ -167,7 +217,7 @@ func reabierta(t task.Task, f ship.Fallo) task.Task {
 	if t.Peso == "" || t.Peso == "liviana" {
 		t.Peso = "media"
 	}
-	t.Notas = strings.TrimSpace(t.Notas) + "\n\nREPAIR. Your work went green alone, but on integration with the other tasks `" + f.Comando + "` failed:\n" + fallaron(f) + f.Salida +
+	t.Notas = strings.TrimSpace(t.Notas) + "\n\n" + marcaReparar + "Your work went green alone, but on integration with the other tasks `" + f.Comando + "` failed:\n" + fallaron(f) + f.Salida +
 		"\nObsolete: of the tests that already existed (" + strings.Join(f.Pruebas, ", ") + ") only what this contract explicitly asked to change. If the contract asked for that change, update only that assertion; if it did not, the test is right and what you fix is your code. Do not delete or relax any other case."
 	return t
 }

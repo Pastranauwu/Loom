@@ -67,8 +67,7 @@ type Config struct {
 	// ArquitectoEconomico hace que el esqueleto de un cambio sobre un
 	// proyecto que ya tiene ARCHITECTURE.md lo intente primero el modelo
 	// medio; si no pasa la verificación, sube al planificador. Apagado
-	// por defecto: la verificación mira la forma del plano, no si el
-	// reparto es bueno, y eso todavía no está medido.
+	// por defecto; `arquitecto_economico: false` lo apaga.
 	ArquitectoEconomico bool `json:"arquitecto_economico,omitempty"`
 	// RecursionMax es la profundidad máxima de recursión (internal/recurse):
 	// 0 (default) = desactivada, una tarea `recursivo: true` corre plana.
@@ -340,8 +339,8 @@ func (c Config) Save(root string) error {
 	if c.TimeoutPruebas > 0 {
 		fmt.Fprintf(&b, "timeout_pruebas: %d\n", c.TimeoutPruebas)
 	}
-	if c.ArquitectoEconomico {
-		fmt.Fprintf(&b, "arquitecto_economico: true\n")
+	if !c.ArquitectoEconomico {
+		fmt.Fprintf(&b, "arquitecto_economico: false\n")
 	}
 	if c.AgentesPagados > 0 {
 		fmt.Fprintf(&b, "agentes_pagados: %d\n", c.AgentesPagados)
@@ -641,7 +640,7 @@ func (c Config) ModeloEscalado(peso, actual string) string {
 // Parse reads the config yaml subset. Unknown keys are ignored.
 func Parse(data []byte) (Config, error) {
 	data = []byte(aEspanol(string(data)))
-	cfg := Config{}
+	cfg := Config{ArquitectoEconomico: true}
 	pares, err := kv.Pairs(strings.Split(string(data), "\n"), 1)
 	if err != nil {
 		return cfg, fmt.Errorf(idioma.T("config.yml: %s"), err)

@@ -134,7 +134,7 @@ func Integrar(ctx context.Context, root, id string) (string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return "", errors.New(idioma.T("no hay rama de integración · vuelve a correr loom run"))
 	}
-	msg := "loom: integra " + id
+	msg := "chore(loom): integra " + id
 	cmd := exec.CommandContext(ctx, "git", "-c", "user.name=loom", "-c", "user.email=loom@local", "merge", "--no-ff", "-m", msg, Branch(id))
 	cmd.Dir = path
 	out, err := cmd.CombinedOutput()
@@ -198,7 +198,7 @@ func Create(ctx context.Context, root, id, base string) (Room, error) {
 			Aviso("las dependencias no instalan de cero en " + id + " · sigue con el entorno heredado · " + tail(err.Error()))
 		}
 	}
-	puerto, err := freePort()
+	puerto, err := FreePort()
 	if err != nil {
 		return fail(err)
 	}
@@ -246,7 +246,12 @@ func Ensure(ctx context.Context, root, id, base string) (Room, error) {
 	// cuarto reusado nunca ve el arreglo y reintenta contra lo mismo. Si
 	// no aplica limpio ni aplanado, el cuarto sigue como estaba y se avisa.
 	if r.Commit != "" && base != "" {
-		if _, err := git(ctx, r.Path, "diff", "--quiet", r.Commit, base); err != nil {
+		// ponytail: el cuarto no ve lo que las hermanas integraron después; un fallo que
+		// necesite su código para reproducirse no se repara dentro de la corrida
+		_, noEsAncestro := git(ctx, r.Path, "merge-base", "--is-ancestor", "HEAD", base)
+		// si su trabajo ya está en la base, rebasear lo vaciaría y movería
+		// Commit: ship --todas entregaría solo el arreglo posterior
+		if _, err := git(ctx, r.Path, "diff", "--quiet", r.Commit, base); err != nil && noEsAncestro != nil {
 			_, err := git(ctx, r.Path, "-c", "user.name=loom", "-c", "user.email=loom@local", "rebase", "--onto", base, r.Commit)
 			if err != nil {
 				_, _ = git(ctx, r.Path, "rebase", "--abort")
@@ -261,7 +266,7 @@ func Ensure(ctx context.Context, root, id, base string) (Room, error) {
 			}
 		}
 	}
-	puerto, err := freePort()
+	puerto, err := FreePort()
 	if err != nil {
 		return Room{}, err
 	}
@@ -322,9 +327,9 @@ func Soltar(ctx context.Context, root, id string) {
 	_, _ = git(ctx, root, "worktree", "prune")
 }
 
-// freePort returns a port that was free a moment ago. Ports are
+// FreePort returns a port that was free a moment ago. Ports are
 // assigned, never fixed.
-func freePort() (int, error) {
+func FreePort() (int, error) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err

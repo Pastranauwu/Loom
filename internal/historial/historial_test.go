@@ -123,7 +123,7 @@ func TestArchivarTodoVerde(t *testing.T) {
 			t.Errorf("%s debía borrarse: es del feature archivado", f)
 		}
 	}
-	if msg := gitEn(t, root, "log", "-1", "--format=%s"); msg != "loom: archiva 0001-recuperacion-de-contrasena" {
+	if msg := gitEn(t, root, "log", "-1", "--format=%s"); msg != "chore(loom): archiva 0001-recuperacion-de-contrasena" {
 		t.Errorf("commit = %q", msg)
 	}
 	if sucio := gitEn(t, root, "status", "--porcelain"); sucio != "" {
@@ -228,7 +228,7 @@ func TestArchivarEnRepoQueIgnoraLoom(t *testing.T) {
 	}
 	stat := gitEn(t, root, "show", "--stat=200", "--format=%s")
 	for _, quiero := range []string{
-		"loom: archiva 0001-recuperacion-de-contrasena",
+		"chore(loom): archiva 0001-recuperacion-de-contrasena",
 		".loom/historial/0001-recuperacion-de-contrasena/spec.yml",
 		".loom/historial/0001-recuperacion-de-contrasena/resultado.yml",
 		".loom/index.md",
