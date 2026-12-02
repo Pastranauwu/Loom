@@ -22,9 +22,23 @@ var internos2 = map[string]string{
 	"agotó %d intentos · falla: %s":                               "ran out of %d attempts · fails: %s",
 	"%s ↔ %s · no se pudo comprobar la fusión: %s":                "%s ↔ %s · could not check the merge: %s",
 	"%s ↔ %s · verdes por separado, pero al fusionarlas falla %s": "%s ↔ %s · green separately, but when merged %s fails",
-	"%s ↔ %s · %s":                          "%s ↔ %s · %s",
-	"instalando dependencias de %s en %s":   "installing dependencies of %s in %s",
-	"%d commits, uno por tarea":             "%d commits, one per task",
+	"%s ↔ %s · %s":                        "%s ↔ %s · %s",
+	"instalando dependencias de %s en %s": "installing dependencies of %s in %s",
+	"%d commits, uno por tarea":           "%d commits, one per task",
+	// pasos de ship (cmd/loom nombrePaso) y su detalle
+	"esclusa": "gate", "integrar": "integrate", "integrar en": "integrate into", "integradas": "integrated",
+	"aceptación": "acceptance", "rama de entrega": "delivery branch", "capturas": "screenshots", "estricto": "strict",
+	"orden": "order", "ramas": "branches", "revisión": "review", "pr remoto": "remote pr",
+	"lista para integrar": "ready to integrate", "sin cambios propios · se omite": "no changes of its own · skipped",
+	"%s desde %s": "%s from %s",
+	// ventanas de consumo
+	"semanal": "weekly", "mensual": "monthly",
+	// estado de una tarea en el detalle (detenida y pendiente ya están en ui.go)
+	"en curso": "running", "lista": "ready",
+	// detalle de una tarea en el panel
+	"estado": "status", "porque": "why", "listo_cuando": "done_when", "tocar_solo": "only_touch",
+	"depende_de": "depends_on", "peso": "weight", "pregunta": "question", "    agente": "    agent",
+	"    revisor": "    reviewer", "  el intento 1 está corriendo": "  attempt 1 is running",
 	"%d pantallas en %s":                    "%d screens in %s",
 	"las pruebas tardaron más de %s":        "the tests took more than %s",
 	"%d fallos que la base no tenía: %s · ": "%d failures the base did not have: %s · ",

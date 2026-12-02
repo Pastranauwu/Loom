@@ -643,13 +643,16 @@ func TestArquitectoEconomicoVaYVuelve(t *testing.T) {
 	if err := os.MkdirAll(Dir(root), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{Base: "main", ArquitectoEconomico: true}
+	cfg := Config{Base: "main"}
 	if err := cfg.Save(root); err != nil {
 		t.Fatal(err)
 	}
 	leida, err := Load(root)
-	if err != nil || !leida.ArquitectoEconomico {
-		t.Fatalf("economico=%v err=%v", leida.ArquitectoEconomico, err)
+	if err != nil || leida.ArquitectoEconomico {
+		t.Fatalf("apagado debe volver apagado: economico=%v err=%v", leida.ArquitectoEconomico, err)
+	}
+	if c, _ := Parse([]byte("base: main\n")); !c.ArquitectoEconomico {
+		t.Fatal("sin la clave debe venir encendido")
 	}
 }
 

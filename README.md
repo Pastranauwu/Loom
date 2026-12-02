@@ -6,7 +6,25 @@
 
 AI coding agents hallucinate, touch forbidden files, and claim "done!" while breaking production. `loom` is a deterministic, spec-driven orchestrator that locks Claude Code, Codex, and OpenCode inside isolated git worktrees, runs blind examiner tests, and blocks PRs until every gate passes.
 
-![demo](docs/demo.gif)
+## The workspace: `loom ide`
+
+```sh
+loom ide
+```
+
+![loom ide](docs/demo.gif)
+
+One command opens the whole workspace in tmux. On the left (2/3), a Claude session already wired to loom over MCP: you talk to it like a tech lead, it reads the repo map, interviews you about edge cases, writes the spec, decides each task's permissions and launches the agents. On the right (1/3), live:
+
+- **Tasks:** the board with what each agent is doing; `enter` opens a task's contract and its attempts.
+- **Map:** the repo's modules with the tasks in progress on top.
+- **Git:** the graph of every branch, what was merged and each release.
+- **Usage:** tokens and windows for each CLI.
+- **F3** opens the full board and **F1** the key help.
+
+Detach with `ctrl+b d` and the work keeps running; `loom ide` again brings you back to the same session.
+
+Everything the chat does goes through the same gates as the CLI: it plans and launches, but code, not the model, decides what is green. It needs `tmux` and `claude` (Linux or macOS; Windows is on the roadmap).
 
 **Declare what software must exist. loom decides how to build it and refuses to deliver it unless it passes its gates.** Spanish edition: [README.es.md](README.es.md). Everything below works in Spanish too: contracts, specs and flags accept both languages, and `language: es` in `.loom/config.yml` makes loom write human-facing prose in Spanish.
 
@@ -353,6 +371,7 @@ Main flow:
 
 | Command | What it does |
 |---|---|
+| `loom ide` | Opens the workspace: a Claude session wired to loom over MCP, with the board, the map and the usage live beside it. |
 | `loom up ["<request>"]` | Without a request, finds and applies the repo's spec; with text, generates a plan from that request. Then runs the tasks. `--ship` delivers. |
 | `loom apply [-f file]` | Reads a spec, completes/generates contracts and saves them. `--dry-run` validates and shows the delta without spending tokens or writing; `--run` executes afterwards. |
 | `loom board` | Shows ready, running, stopped and pending tasks. |

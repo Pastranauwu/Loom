@@ -297,5 +297,6 @@ func (m gateModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m gateModel) View() string {
-	return renderGate(m.opciones.Task.ID, m.pasos, m.terminado, m.tick, m.ancho, m.alto)
+	// "\n" final: al salir bubbletea borra la última línea y se llevaba el borde de abajo de la caja
+	return renderGate(m.opciones.Task.ID, m.pasos, m.terminado, m.tick, m.ancho, m.alto) + "\n"
 }

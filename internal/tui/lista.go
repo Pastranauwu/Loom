@@ -131,7 +131,8 @@ func (m listaModel) View() string {
 	}
 
 	b.WriteString("\n" + estiloApagado.Render(m.ayuda))
-	return Logo(80) + "\n" + caja(b.String())
+	// "\n" final: al salir bubbletea borra la última línea y se llevaba el borde de abajo de la caja
+	return Logo(80) + "\n" + caja(b.String()) + "\n"
 }
 
 // ventana devuelve el rango visible que mantiene al cursor dentro,

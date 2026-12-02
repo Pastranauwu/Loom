@@ -18,6 +18,10 @@ func rgbColor(c [3]int) lipgloss.Color { return lipgloss.Color(mezclar(c, c, 0))
 func pintar(ls []lineaSticker, ancho int) []string {
 	out := make([]string, len(ls))
 	for i, l := range ls {
+		// MaxWidth corta a secas a media palabra; "…" dice que hay más
+		if r := []rune(l.texto); ancho > 1 && len(r) > ancho {
+			l.texto = string(r[:ancho-1]) + "…"
+		}
 		out[i] = lipgloss.NewStyle().Foreground(rgbColor(l.color)).MaxWidth(ancho).Render(l.texto)
 	}
 	return out
@@ -319,6 +323,9 @@ func (m panelModel) View() string {
 		visibles = append(visibles, "")
 	}
 	cuerpo := lipgloss.NewStyle().MaxWidth(ancho).Render(strings.Join(visibles, "\n"))
+	if r := []rune(pie); ancho > 1 && len(r) > ancho {
+		pie = string(r[:ancho-1]) + "…"
+	}
 	return cab + "\n\n" + cuerpo + "\n" + estiloApagado.MaxWidth(ancho).Render(pie)
 }
 

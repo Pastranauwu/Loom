@@ -47,6 +47,7 @@ func TestEjecutorParaGemini(t *testing.T) {
 
 func TestArquitectosEconomicoSoloSobreArquitecturaExistente(t *testing.T) {
 	cfg := config.Config{Modelos: map[string]string{"liviana": "haiku", "media": "sonnet", "pesada": "opus"}}
+	cfg.ArquitectoEconomico = false
 	if m, r := arquitectos(cfg, true); m != "opus" || r != "" {
 		t.Errorf("apagado: %q respaldo %q, quiero opus sin respaldo", m, r)
 	}

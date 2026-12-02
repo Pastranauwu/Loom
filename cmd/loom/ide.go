@@ -163,7 +163,7 @@ func crearIDE(root, exe, s string) error {
 	// gasto fue releer contexto. Compactar a los 120k la mantiene chica.
 	// Los ajustes de usuario se quedan: ahí viven las skills del
 	// orquestador (grilling, domain-modeling).
-	claude := "CLAUDE_CODE_AUTO_COMPACT_WINDOW=120000 claude --model " + comillas(modeloTechLead(root)) +
+	claude := "CLAUDE_CODE_AUTO_COMPACT_WINDOW=120000 claude --model " + comillas(modeloTechLead(root)) + " --effort medium" +
 		" --strict-mcp-config --no-chrome" + sinPlugins(ajustesClaude()) +
 		" --mcp-config " + comillas(mcp) +
 		" --allowedTools " + comillas(strings.Join(tools, ",")) +
@@ -301,7 +301,7 @@ func newPanelCmd() *cobra.Command {
 				}, func() string {
 					// todas las ramas, solo primer padre: cada fusión es una línea
 					// ("chore(loom): integra T-001") en vez de la maraña de una rama por tarea
-					s, _ := gitEn(root, "log", "--graph", "--all", "--first-parent", "--color=never", "--date=format:%d %b", "-n", "300", "--pretty=format:\x1f%h\x1f%ad\x1f%D\x1f%s")
+					s, _ := gitEn(root, "log", "--graph", "--all", "--first-parent", "--color=never", "--date=short", "-n", "300", "--pretty=format:\x1f%h\x1f%ad\x1f%D\x1f%s")
 					return s
 				})
 			case "usage":
@@ -328,8 +328,12 @@ func tituloClaude() string {
 		return "Claude Code"
 	}
 	if id := leerPaneles(strings.TrimSpace(string(o))).claude; id != "" {
-		if t, err := exec.Command("tmux", "display-message", "-p", "-t", id, "#{pane_title}").Output(); err == nil && strings.TrimSpace(string(t)) != "" {
-			return strings.TrimSpace(string(t))
+		// tmux titula el panel con el hostname hasta que claude pone el suyo
+		host, _ := os.Hostname()
+		if t, err := exec.Command("tmux", "display-message", "-p", "-t", id, "#{pane_title}").Output(); err == nil {
+			if t := strings.TrimSpace(string(t)); t != "" && t != host {
+				return t
+			}
 		}
 	}
 	return "Claude Code"

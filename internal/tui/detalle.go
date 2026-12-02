@@ -22,6 +22,7 @@ func detalleTarea(root, id string, ancho int) []lineaSticker {
 	}
 	var ls []lineaSticker
 	campo := func(nombre, valor string, color [3]int) {
+		nombre = idioma.T(nombre)
 		if valor == "" {
 			return
 		}
@@ -36,7 +37,7 @@ func detalleTarea(root, id string, ancho int) []lineaSticker {
 	t, _ := task.Load(config.TasksDir(root), id)
 	st, _ := state.Get(root, id)
 	ls = append(ls, lineaSticker{texto: id + "  " + t.Titulo, color: rgbPresion}, lineaSticker{})
-	campo("estado", st.Estado, rgbTinta)
+	campo("estado", idioma.T(strings.ReplaceAll(st.Estado, "_", " ")), rgbTinta)
 	campo("porque", t.Porque, rgbTinta)
 	campo("listo_cuando", t.ListoCuando, rgbTinta)
 	campo("tocar_solo", strings.Join(t.TocarSolo, ", "), rgbTinta)
@@ -46,7 +47,11 @@ func detalleTarea(root, id string, ancho int) []lineaSticker {
 
 	intentos, _ := loop.ReadAttempts(root, id)
 	ls = append(ls, lineaSticker{}, lineaSticker{texto: idioma.T("INTENTOS · ") + strconv.Itoa(len(intentos)), color: rgbPresion})
-	if len(intentos) == 0 {
+	switch {
+	case len(intentos) == 0 && st.Estado == state.EnCurso:
+		// el intento se anota al terminar: mientras corre el primero no hay nada en attempts.jsonl
+		ls = append(ls, lineaSticker{texto: idioma.T("  el intento 1 está corriendo"), color: rgbEspera})
+	case len(intentos) == 0:
 		ls = append(ls, lineaSticker{texto: idioma.T("  la tarea todavía no corre"), color: rgbApagado})
 	}
 	for _, a := range intentos {

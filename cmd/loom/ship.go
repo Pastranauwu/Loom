@@ -269,11 +269,22 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 	return nil
 }
 
+// nombrePaso traduce el nombre de un paso al imprimirlo: en ship.Paso es
+// clave (aceptación e integradas se buscan por nombre) y queda en español
+func nombrePaso(n string) string {
+	for _, pre := range []string{"esclusa ", "integrar en ", "integrar ", "ruido "} {
+		if strings.HasPrefix(n, pre) {
+			return idioma.T(strings.TrimSpace(pre)) + " " + n[len(pre):]
+		}
+	}
+	return idioma.T(n)
+}
+
 func progresoEntrega(p ship.Paso) {
 	if p.OK {
-		out.Line("✓ %s  · %s", p.Nombre, p.Detalle)
+		out.Line("✓ %s  · %s", nombrePaso(p.Nombre), p.Detalle)
 	} else {
-		out.Line("✗ %s  · %s", p.Nombre, p.Detalle)
+		out.Line("✗ %s  · %s", nombrePaso(p.Nombre), p.Detalle)
 	}
 }
 
@@ -466,12 +477,12 @@ func runShip(id string, dryRun, local bool) error {
 	for _, p := range res.Pasos {
 		if p.OK {
 			if p.Detalle != "" {
-				out.Line("✓ %s  · %s", p.Nombre, p.Detalle)
+				out.Line("✓ %s  · %s", nombrePaso(p.Nombre), p.Detalle)
 			} else {
-				out.Line("✓ %s", p.Nombre)
+				out.Line("✓ %s", nombrePaso(p.Nombre))
 			}
 		} else {
-			out.Line("✗ %s  · %s", p.Nombre, p.Detalle)
+			out.Line("✗ %s  · %s", nombrePaso(p.Nombre), p.Detalle)
 		}
 	}
 	if !res.Aprobado {

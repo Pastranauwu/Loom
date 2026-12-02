@@ -1,21 +1,22 @@
-# Tape de vhs para grabar el GIF de loom CON la TUI.
+# Tape de vhs para grabar el GIF de loom ide, el espacio de trabajo.
 #   vhs docs/demo.tape
 #
-# Graba dna (arquetipo zero-deps), run (corrida en vivo), board (tablero),
-# la recursion en subtareas y ship (compuerta con el paso dna), sin --plain.
+# Graba loom ide: el conductor (claude falso de demo-env.sh) recibe el
+# pedido, planea y lanza un loom run de verdad; el tablero, el mapa, el
+# grafo de git y el consumo del panel derecho cambian en vivo, y entrega
+# con la esclusa de ship sin salir del ide.
 #
 # La preparacion va entre Hide/Show: compilar, entrar al repo de demo y
-# exportar el entorno no le dicen nada a quien mira el GIF, y ocupaban los
-# primeros segundos del bucle.
+# exportar el entorno no le dicen nada a quien mira el GIF.
 #
 # HOME apunta al home falso que crea demo-env.sh: el ledger de consumo vive
 # en $HOME/.loom y sin aislarlo el GIF publica el gasto real de quien
-# graba.
+# graba. TMUX_TMPDIR levanta un servidor tmux nuevo: uno ya abierto por
+# quien graba hereda su PATH y abriria el claude real.
 #
 # Las esperas son Wait+Screen sobre lo que el comando imprime, no Sleep a
 # ojo: un Sleep corto cortaba la corrida a la mitad en una maquina lenta y
-# uno largo dejaba segundos muertos. Cada seccion arranca con un clear
-# oculto para que el patron de Wait no matchee la salida de la anterior.
+# uno largo dejaba segundos muertos.
 #
 # OJO: en vhs, Type manda los caracteres literal (no escapa $). Escribir
 # \$PATH rompe el PATH. Aqui va $PATH tal cual.
@@ -24,10 +25,11 @@
 Output docs/demo.gif
 
 Set Shell bash
-Set FontSize 20
-Set Width 1200
-Set Height 700
-Set Padding 20
+Set FontFamily "JetBrainsMono Nerd Font Mono"
+Set FontSize 16
+Set Width 1400
+Set Height 800
+Set Padding 16
 Set Framerate 24
 Set TypingSpeed 40ms
 Set WaitTimeout 180s
@@ -39,83 +41,24 @@ Enter
 Wait+Screen /demo ready/
 Type "cd /tmp/loom-demo"
 Enter
-Type "export PATH=/tmp/fakebin:$PATH"
+Type "export PATH=/tmp/fakebin:$PATH HOME=/tmp/loom-demo-home OPENCODE_API_KEY=demo TMUX_TMPDIR=/tmp/loom-demo-tmux"
 Enter
-Type "export HOME=/tmp/loom-demo-home OPENCODE_API_KEY=demo"
-Enter
-Type "clear"
+Type "mkdir -p $TMUX_TMPDIR && clear"
 Enter
 Show
 
-# ---------- dna: el estilo del proyecto, ahora también una compuerta ----------
-Type "loom dna add zero-deps"
+# ---------- ide: conductor a la izquierda, tablero, mapa, git y consumo a la derecha ----------
+# El conductor falso recorre el panel (detalle, mapa, grafo de git, F3, F1)
+# y entrega con la esclusa de ship dentro del mismo ide
+Type "loom ide"
 Enter
-Sleep 2s
-
-Hide
-Type "clear"
-Enter
-Show
-
-# ---------- run: la corrida en vivo, sale sola ----------
-Type "loom run --agents 2 --executor opencode"
-Enter
-Wait+Screen /green in/
-Sleep 2s
-
-Hide
-Type "clear"
-Enter
-Show
-
-# ---------- board: el tablero ----------
-Type "loom board"
-Enter
-Wait+Screen /READY TO SHIP/
+Wait+Screen /Shipped/
 Sleep 4s
-Type "q"
-Sleep 1s
-
-# ---------- recursion: T-003 se reparte sola en subtareas ----------
-# el mv es plomeria de la demo (ver scripts/demo-env.sh): T-003 llega
-# como .pendiente porque entrando desde el arranque la esclusa la rechaza
-# por cruce de tocar_solo con T-001/T-002 en la misma oleada, que
-# es un chequeo real y correcto. Va oculto: no es parte de lo que se
-# muestra.
-Hide
-Type "clear"
-Enter
-Type "mv .loom/tasks/T-003.md.pendiente .loom/tasks/T-003.md"
-Enter
-Type "clear"
-Enter
-Show
-
-Type "loom run --agents 1 --executor opencode"
-Enter
-Wait+Screen /green in/
+# ctrl+b d suelta la sesion; el trabajo sigue en tmux
+Ctrl+B
+Type "d"
 Sleep 2s
 
 Hide
-Type "clear"
+Type "tmux kill-server; clear"
 Enter
-Show
-
-# board --plain a proposito aqui (no TUI): entrar y salir de un segundo
-# alt-screen en la misma sesion de vhs es fragil (la tecla "q" puede
-# llegarle a la shell en vez de al programa si el timing no da), y el
-# texto plano muestra el arbol de subtareas de T-003 con mas claridad
-# para un GIF de todos modos.
-Type "loom board --plain"
-Enter
-Sleep 4s
-
-Hide
-Type "clear"
-Enter
-Show
-
-# ---------- ship: la compuerta (incluye el paso dna), sale sola ----------
-Type "loom ship T-001 --dry-run"
-Enter
-Sleep 6s

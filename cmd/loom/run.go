@@ -788,6 +788,7 @@ func (a agenteExecutor) Run(ctx context.Context, req loop.Request) (loop.Result,
 		Prompt:       req.Prompt,
 		AllowedGlobs: req.AllowedGlobs,
 		Model:        req.Model,
+		Effort:       req.Effort,
 		Timeout:      req.Timeout,
 		Env:          req.Env,
 		Sesion:       req.Sesion,
@@ -1286,6 +1287,7 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		Room:               r,
 		Task:               t,
 		Model:              modeloTarea,
+		Effort:             esfuerzoPeso(cfg.PesoInicial(t.Peso)),
 		Base:               base,
 		PatronesPrueba:     patronesPruebaTarea(cfg, root, t),
 		AgentTimeout:       agentTimeout,
@@ -1309,7 +1311,10 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		opts.Ventanas = ventanasReg
 		// el revisor solo en tareas planas: la recursión ya tiene su
 		// supervisor, y revisar dos veces la misma hoja gasta doble.
-		opts.Revisor = revisorParaBucle(root, cfg, ex)
+		// una tarea liviana no gasta una llamada de revisor por intento verde
+		if cfg.PesoInicial(t.Peso) != "liviana" {
+			opts.Revisor = revisorParaBucle(root, cfg, ex)
+		}
 	}
 	opts.Proveedor = exTarea.Name()
 	opts.SinSaldo = executor.SinSaldo
@@ -1365,6 +1370,7 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 			escalado := opts
 			escalado.Task = t
 			escalado.Model = m
+			escalado.Effort = "" // el escalón sube de modelo y de esfuerzo
 			exEscalado := ejecutorPara(exTarea, m)
 			escalado.Agent = agenteExecutor{exEscalado}
 			escalado.Proveedor = exEscalado.Name()
@@ -1675,4 +1681,16 @@ func (t *topeTarea) Motivo() string {
 		return ""
 	}
 	return fmt.Sprintf(idioma.T("%s pasó su tope de %s tokens (tope_tokens_tarea) · el contrato suele estar mal: revisa listo_cuando y tocar_solo antes de reintentar"), t.id, budget.FormatearGasto(t.tope))
+}
+
+// esfuerzoPeso es el esfuerzo del implementador según el peso de la tarea:
+// lo liviano no necesita razonar a fondo; lo pesado va con el default.
+func esfuerzoPeso(peso string) string {
+	switch peso {
+	case "liviana":
+		return "low"
+	case "media":
+		return "medium"
+	}
+	return ""
 }

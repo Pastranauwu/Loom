@@ -113,14 +113,15 @@ func runInit(cwd, pruebasFlag, plantilla, cli string, in io.Reader, sinSkills bo
 		return err
 	}
 	cfg := config.Config{
-		Base:            base,
-		Language:        idioma.Actual(),
-		Pruebas:         pruebas,
-		ZonasProhibidas: config.DefaultForbiddenZones(),
-		PatronesPrueba:  config.DefaultTestPatterns(),
-		TimeoutEsclusa:  int(gate.DefaultTimeout / time.Second),
-		TimeoutAgente:   int(loop.DefaultAgentTimeout / time.Second),
-		TimeoutPruebas:  int(loop.DefaultTimeout / time.Second),
+		Base:                base,
+		ArquitectoEconomico: true,
+		Language:            idioma.Actual(),
+		Pruebas:             pruebas,
+		ZonasProhibidas:     config.DefaultForbiddenZones(),
+		PatronesPrueba:      config.DefaultTestPatterns(),
+		TimeoutEsclusa:      int(gate.DefaultTimeout / time.Second),
+		TimeoutAgente:       int(loop.DefaultAgentTimeout / time.Second),
+		TimeoutPruebas:      int(loop.DefaultTimeout / time.Second),
 	}
 	// El CLI y sus modelos se descubren aquí, una sola vez, y quedan
 	// escritos en config.yml: es la única forma de que los ids sean

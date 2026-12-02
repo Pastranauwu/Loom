@@ -257,7 +257,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 		// verde sin cambios propios (un esqueleto que solo planeó cambios
 		// a código existente): no hay nada que integrar, no es un fallo
 		if _, err := gitRun(roomPath, "diff", "--quiet", baseTarea, "HEAD"); err == nil {
-			apuntar(Paso{"esclusa " + t.ID, true, "sin cambios propios · se omite"})
+			apuntar(Paso{"esclusa " + t.ID, true, idioma.T("sin cambios propios · se omite")})
 			continue
 		}
 		conCambios = append(conCambios, t)
@@ -279,7 +279,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 			apuntar(Paso{"esclusa " + t.ID, false, r.PrimerMotivo()})
 			return e
 		}
-		apuntar(Paso{"esclusa " + t.ID, true, "lista para integrar"})
+		apuntar(Paso{"esclusa " + t.ID, true, idioma.T("lista para integrar")})
 	}
 	ordenadas = conCambios
 	if len(ordenadas) == 0 {
@@ -319,7 +319,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 		_ = limpiarEntrega(o.Root, path)
 	}()
 	e.Rama = RamaEntrega
-	apuntar(Paso{"rama de entrega", true, RamaEntrega + " desde " + target})
+	apuntar(Paso{"rama de entrega", true, fmt.Sprintf(idioma.T("%s desde %s"), RamaEntrega, target)})
 
 	// 3. un commit por tarea, en orden de dependencia
 	for _, t := range ordenadas {

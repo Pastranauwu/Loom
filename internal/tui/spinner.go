@@ -89,7 +89,8 @@ func (m esperarModel) View() string {
 	if len(m.avances) > 0 {
 		cuerpo += "\n\n" + estiloApagado.Render(strings.Join(m.avances, "\n"))
 	}
-	return Logo(80) + "\n" + caja(cuerpo)
+	// "\n" final: al salir bubbletea borra la última línea y se llevaba el borde de abajo de la caja
+	return Logo(80) + "\n" + caja(cuerpo) + "\n"
 }
 
 var errInterrumpido = errInterrumpidoT{}

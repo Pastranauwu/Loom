@@ -90,6 +90,7 @@ type Request struct {
 	Prompt       string
 	AllowedGlobs []string
 	Model        string
+	Effort       string // "" = el default del CLI
 	Timeout      time.Duration
 	Env          []string
 	// Texto pide un agente sin herramientas que solo responde (el
@@ -120,6 +121,7 @@ type Options struct {
 	Room           room.Room
 	Task           task.Task
 	Model          string
+	Effort         string        // esfuerzo del implementador; "" = default del CLI
 	Base           string        // rama base para el diff de símbolos
 	PatronesPrueba []string      // rutas de prueba que nunca se editan
 	AgentTimeout   time.Duration // timeout de cada invocación del agente
@@ -482,6 +484,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			Prompt:       completo,
 			AllowedGlobs: o.Task.TocarSolo,
 			Model:        o.Model,
+			Effort:       o.Effort,
 			Timeout:      o.AgentTimeout,
 			Env:          o.Env,
 			Avance:       anotar,
