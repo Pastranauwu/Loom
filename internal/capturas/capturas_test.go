@@ -2,6 +2,7 @@ package capturas
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -147,5 +148,11 @@ func TestSinRepetirQuitaLaRedireccionAlLogin(t *testing.T) {
 	u, r := SinRepetir(fotos)
 	if len(u) != 2 || len(r) != 1 || r[0] != "04-panel.png" {
 		t.Fatalf("SinRepetir = %v, %v", u, r)
+	}
+}
+
+func TestSinNavegadorDelScript(t *testing.T) {
+	if !SinNavegadorDelScript(errors.New("browserType.launch: Executable doesn't exist at /x/chrome")) || SinNavegadorDelScript(errors.New("expect(locator).toBeVisible failed")) || SinNavegadorDelScript(nil) {
+		t.Error("SinNavegadorDelScript mal clasificado")
 	}
 }

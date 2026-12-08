@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 
+	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"strings"
 
@@ -114,7 +115,7 @@ pregunta solo cuando no puede resolverlo solo.`,
 	cmd.Flags().StringVarP(&file, "file", "f", "", "ruta al archivo de especificación (.yml)")
 	cmd.Flags().IntVar(&agentes, "agents", 0, "número de trabajadores en paralelo (0 = automático, hasta 16 y 3 con modelo de pago)")
 	cmd.Flags().StringVar(&modelo, "model", "", "fuerza un modelo para todas las tareas")
-	cmd.Flags().StringVar(&ejecutor, "executor", "", "opencode o claude")
+	cmd.Flags().StringVar(&ejecutor, "executor", "", "CLI del agente: "+strings.Join(executor.Nombres(), ", "))
 	cmd.Flags().BoolVar(&reintentar, "retry", false, "vuelve a correr también las tareas detenidas")
 	cmd.Flags().BoolVar(&entregar, "ship", false, "al terminar, entrega todas las tareas listas en un solo PR")
 	cmd.Flags().BoolVar(&revisar, "review", false, "además de entregar, un modelo revisa el diff y deja el informe en el PR")

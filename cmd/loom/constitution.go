@@ -29,7 +29,7 @@ func newConstitutionCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&modelo, "model", "", "modelo del planificador")
-	cmd.Flags().StringVar(&ejecutorFlag, "executor", "", "opencode o claude")
+	cmd.Flags().StringVar(&ejecutorFlag, "executor", "", "CLI del agente: "+strings.Join(executor.Nombres(), ", "))
 	cmd.Flags().BoolVarP(&forzar, "force", "f", false, "regenerar si ya existe")
 	return cmd
 }

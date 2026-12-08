@@ -103,7 +103,7 @@ Casi todos los paquetes y `cmd/loom` tienen su propio `CLAUDE.md` con sus advert
 
 ## 5. Estado
 
-Versión actual: **v2.12.0**. Historial por versión en `CHANGELOG.md`.
+Versión actual: **v2.13.0**. Historial por versión en `CHANGELOG.md`.
 
 `go test ./...` y `go vet ./...` pasan. Eso cubre pruebas unitarias; no significa que cada flujo esté probado con agentes reales.
 
@@ -121,7 +121,7 @@ Versión actual: **v2.12.0**. Historial por versión en `CHANGELOG.md`.
 - **Hay dos parsers y cada uno tiene su territorio:** el spec humano con `yaml.v3` (`internal/spec/yaml.go`); el frontmatter de contratos y `config` con `internal/kv`. No migres uno al otro ni agregues una tercera librería. En `kv` las claves repetidas a distinta profundidad se pisan.
 - **La aceptación textual no es compuerta:** fingir determinismo a partir de coincidencia de palabras sería peor que declarar el límite.
 - **Sin debates ni auto-reportes de agentes:** el standup se calcula desde los artefactos.
-- **Docker: el arquitecto escribe compose y .dockerignore solo en proyectos generados desde cero** (se apaga con "sin docker", se pide con "con docker"). **Las imágenes se construyen solo en un release (`ship --all --release` o `--tag`)**; el bucle diario y `ship` normal verifican en el sandbox bwrap/nativo.
+- **Docker es opt-in: el arquitecto escribe compose y .dockerignore solo si el spec dice "con docker" / "with docker"** (una app chica, un CLI o una librería no lo necesitan y costaba rondas al arquitecto). **Las imágenes se construyen solo en un release (`ship --all --release` o `--tag`)**; el bucle diario y `ship` normal verifican en el sandbox bwrap/nativo.
 
 ---
 

@@ -16,6 +16,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("LOOM_ROOMS", dir)
 	os.Setenv("LOOM_LANGUAGE", "es") // los tests fijan el texto en español
 	esperasInfra = []time.Duration{0, 0}
+	esperasCuota = []time.Duration{0, 0, 0}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

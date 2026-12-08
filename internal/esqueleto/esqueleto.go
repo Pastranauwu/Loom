@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -169,7 +170,7 @@ ANSWER AT THE END WITH ONLY THIS JSON
   "integration": "command that runs the end-to-end test (the final task writes it)",
   "tests": "command that runs the WHOLE project suite (all folders and languages)",
   "architecture": "summary of 5 to 15 lines; the full text lives in ` + Documento + `",
-  "screens": {"start": "command that serves the whole app on port $PORT, with a build if needed (omit the whole field if there is no web interface)", "url": "http://localhost:$PORT", "routes": ["/", "each main screen, with its route as opened in the browser"], "seed": "command that loads sample data with the app running on $PORT, so screenshots do not show only empty states (optional); if the app has a login it also creates the user $SCREENS_USER with password $SCREENS_PASSWORD", "script": "command that drives a browser through flows that have no route (picking a photo, filling a form, generating a result) and saves one PNG per step in $CAPTURAS; receives $BASE_URL, $SCREENS_USER and $SCREENS_PASSWORD. If the app has a login, it logs in first with that user and captures the screens behind it. Write it yourself (e.g. Playwright): it is MANDATORY if any task changes the interface", "sample": "route of ONE page you write in the skeleton if there is a web interface: the component sheet with the visual identity (palette, typography, buttons, fields, a card, a table, alerts, an empty state) and below it a basic layout (header, navigation, content) using all of it. The visual review looks at it first instead of every screen"},
+  "screens": {"start": "command that serves the whole app on port $PORT, with a build if needed (omit the whole field if there is no web interface)", "url": "http://localhost:$PORT", "routes": ["/", "each main screen, with its route as opened in the browser"], "seed": "command that loads sample data with the app running on $PORT, so screenshots do not show only empty states (optional); if the app has a login it also creates the user $SCREENS_USER with password $SCREENS_PASSWORD", "script": "command that drives a browser through flows that have no route (picking a photo, filling a form, generating a result) and saves one PNG per step in $CAPTURAS; receives $BASE_URL, $SCREENS_USER and $SCREENS_PASSWORD. If the app has a login, it logs in first with that user and captures the screens behind it. Write it yourself: if command -v agent-browser succeeds, a shell script with agent-browser --session flows-$PORT (open $BASE_URL, set viewport 1280 800, fill <sel> <text>, click <sel>, wait <sel>, screenshot $CAPTURAS/01-step.png, close at the end); otherwise Playwright. It is MANDATORY if any task changes the interface", "sample": "route of ONE page you write in the skeleton if there is a web interface: the component sheet with the visual identity (palette, typography, buttons, fields, a card, a table, alerts, an empty state) and below it a basic layout (header, navigation, content) using all of it. The visual review looks at it first instead of every screen"},
   "tasks": [
     {
       "title": "short lowercase phrase",
@@ -326,6 +327,7 @@ func Problemas(ctx context.Context, v Verificacion, r Resultado) []string {
 	}
 	archivos := versionables(ctx, dir)
 	previos := enCommit(ctx, dir, v.Base)
+	normalizar(dir, archivos, previos)
 	integracion := false
 	for i, t := range r.Tareas {
 		nombre := fmt.Sprintf("task %d (%s)", i+1, t.Titulo)
@@ -659,4 +661,95 @@ const marcaAnterior = "devclean: sin implementar"
 // TieneMarca reports whether src has a stub body, under either name.
 func TieneMarca(src string) bool {
 	return strings.Contains(src, Marca) || strings.Contains(src, marcaAnterior)
+}
+
+// normalizar arregla por código el formato del contrato en los archivos
+// nuevos con stub, antes de verificar: un bloque /** */ pasa a líneas //
+// y las variantes de etiqueta ("Cases (with mocks):", "**Idea:**",
+// "Examples:") a la literal. Cada una costaba una ronda del arquitecto
+// ($0.14–$0.35) por algo que no cambia el plano.
+func normalizar(dir string, archivos []string, previos map[string]bool) {
+	for _, f := range archivos {
+		if previos[f] || !EsCodigo(f) || task.EsArchivoDePrueba(f) {
+			continue
+		}
+		ruta := filepath.Join(dir, f)
+		b, err := os.ReadFile(ruta)
+		if err != nil || !TieneMarca(string(b)) {
+			continue
+		}
+		src := string(b)
+		if ext := filepath.Ext(f); ext != ".py" && ext != ".rb" {
+			src = bloquesALinea(src)
+		}
+		src = etiquetaSuelta.ReplaceAllStringFunc(src, func(m string) string {
+			sub := etiquetaSuelta.FindStringSubmatch(m)
+			return sub[1] + etiquetaCanonica(sub[2])
+		})
+		if src != string(b) {
+			_ = os.WriteFile(ruta, []byte(src), 0o644)
+		}
+	}
+}
+
+// etiquetaSuelta es una etiqueta del contrato al inicio de una línea de
+// comentario, con lo que el modelo le suele agregar.
+var etiquetaSuelta = regexp.MustCompile(`(?im)^([ \t]*(?://+|#+|\*)[ \t]*)[*_]*[ \t]*(idea|cases?|casos?|examples?|ejemplos?)[ \t]*(?:\([^)\n]*\))?[ \t]*[*_]*[ \t]*:[*_]*`)
+
+func etiquetaCanonica(e string) string {
+	e = strings.ToLower(e)
+	switch {
+	case e == "idea":
+		return "Idea:"
+	case strings.HasPrefix(e, "caso"), strings.HasPrefix(e, "ejemplo"):
+		return "Casos:"
+	}
+	return "Cases:"
+}
+
+// bloquesALinea pasa cada bloque /** ... */ que abre una línea a
+// comentarios //, con la misma sangría. Un bloque sin cerrar deja el
+// texto como estaba.
+func bloquesALinea(src string) string {
+	lineas := strings.Split(src, "\n")
+	var out []string
+	for i := 0; i < len(lineas); i++ {
+		l := lineas[i]
+		t := strings.TrimLeft(l, " \t")
+		if !strings.HasPrefix(t, "/**") {
+			out = append(out, l)
+			continue
+		}
+		sangria := l[:len(l)-len(t)]
+		var cuerpo []string
+		codigo := "" // lo que sigue al */ en la misma línea
+		resto, j, cerrado := strings.TrimPrefix(t, "/**"), i, false
+		for ; j < len(lineas); j++ {
+			if j > i {
+				resto = strings.TrimLeft(lineas[j], " \t")
+			}
+			antes, despues, fin := strings.Cut(resto, "*/")
+			if c := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(antes), "*")); c != "" {
+				cuerpo = append(cuerpo, c)
+			} else if j > i && !fin {
+				cuerpo = append(cuerpo, "")
+			}
+			if fin {
+				cerrado = true
+				codigo = strings.TrimSpace(despues)
+				break
+			}
+		}
+		if !cerrado {
+			return src
+		}
+		for _, c := range cuerpo {
+			out = append(out, strings.TrimRight(sangria+"// "+c, " "))
+		}
+		if codigo != "" {
+			out = append(out, sangria+codigo)
+		}
+		i = j
+	}
+	return strings.Join(out, "\n")
 }

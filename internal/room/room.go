@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Pastranauwu/loom/internal/state"
 )
@@ -183,7 +184,10 @@ func Create(ctx context.Context, root, id, base string) (Room, error) {
 		return Room{}, err
 	}
 
-	if err := InstalarDependencias(ctx, r.Path); err != nil {
+	inicioDeps := time.Now()
+	errDeps := InstalarDependencias(ctx, r.Path)
+	state.Etapa(root, id, "dependencias", inicioDeps)
+	if err := errDeps; err != nil {
 		// el cuarto hereda un entorno que ya se verificó en el cuarto del
 		// que parte: que pip no resuelva el manifiesto desde cero no
 		// quiere decir que falte algo. Decide listo_cuando; queda rastro

@@ -13,7 +13,7 @@ var internos = map[string]string{
 	"no se pudo instalar chrome-headless-shell · %s": "could not install chrome-headless-shell · %s",
 	"la app no respondió":                            "the app did not respond",
 	"sin pantallas declaradas":                       "no screens declared",
-	"sin navegador headless · corre npx playwright install chromium-headless-shell": "no headless browser · run npx playwright install chromium-headless-shell",
+	"sin navegador headless · corre agent-browser install o npx playwright install chromium-headless-shell": "no headless browser · run agent-browser install or npx playwright install chromium-headless-shell",
 	"no se pudo levantar la app · %w":                                               "could not start the app · %w",
 	"%w en %s · %s · detalle en %s":                                                 "%w in %s · %s · details in %s",
 	"captura de %s · %w":                                                            "screenshot of %s · %w",

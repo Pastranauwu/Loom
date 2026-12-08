@@ -22,3 +22,19 @@ func TestSinPluginsApagaLosDelUsuario(t *testing.T) {
 		t.Fatalf("sin settings = %q", got)
 	}
 }
+
+func TestChatTechLeadPorCLI(t *testing.T) {
+	root := t.TempDir()
+	for cli, quiere := range map[string][]string{
+		"claude":   {"claude --model", "mcp__loom__loom_map", "--append-system-prompt"},
+		"opencode": {"OPENCODE_CONFIG_CONTENT=", `"loom_map":"allow"`, `"loom_*":"ask"`, "--agent loom-techlead"},
+		"codex":    {"codex -c", `mcp_servers.loom.args=["mcp"]`, "developer_instructions="},
+	} {
+		got := chatTechLead(cli, root, "/bin/loom")
+		for _, q := range quiere {
+			if !strings.Contains(got, q) {
+				t.Errorf("%s: falta %q en %s", cli, q, got)
+			}
+		}
+	}
+}

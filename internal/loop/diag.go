@@ -64,6 +64,32 @@ func falloDeInfra(res Result, agentErr error, archivos []string) bool {
 		len(archivos) == 0
 }
 
+// infraPermanente reconoce un fallo de infra que esperar no arregla:
+// modelo inexistente, key inválida, CLI sin sesión iniciada. Se corta al
+// instante para que correrUno releve de proveedor en vez de quemar 25 s.
+func infraPermanente(msg string) bool {
+	return contieneAlguno(msg, "model not found", "modelnotfound", "unknown model", "invalid model",
+		"model_not_found", "does not exist", "not_found_error",
+		"invalid api key", "invalid x-api-key", "incorrect api key", "api key not found", "missing api key",
+		"not logged in", "please run /login", "no está instalado", "executable file not found")
+}
+
+// infraCuota reconoce un límite de cuota del proveedor (429): pasa solo,
+// pero tarda minutos, no segundos.
+func infraCuota(msg string) bool {
+	return contieneAlguno(msg, "too many requests", "rate limit", "rate_limit", "ratelimit", "usage limit")
+}
+
+func contieneAlguno(msg string, subs ...string) bool {
+	m := strings.ToLower(msg)
+	for _, s := range subs {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // diagnostico saca el motivo más útil que dejó el CLI: primero stderr,
 // luego la última línea de stdout (los CLIs en modo JSON reportan ahí
 // sus errores de servidor), y como último recurso el error del proceso.

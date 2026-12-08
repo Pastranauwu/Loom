@@ -58,7 +58,7 @@ func newPlanCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&modelo, "model", "", "modelo del planificador (por defecto, el suyo)")
-	cmd.Flags().StringVar(&ejecutor, "executor", "", "opencode o claude (por defecto, el primero disponible)")
+	cmd.Flags().StringVar(&ejecutor, "executor", "", "CLI del agente: "+strings.Join(executor.Nombres(), ", ")+" (por defecto, el primero disponible)")
 	cmd.Flags().StringVar(&exportSpec, "export-spec", "", "exporta la propuesta como archivo de especificación declarativa (ej. loom.spec.yml)")
 	cmd.Flags().BoolVar(&aprobar, "approve", false, "crea las tareas sin preguntar")
 	return cmd

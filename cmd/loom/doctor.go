@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/Pastranauwu/loom/internal/capturas"
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"os"
 	"os/exec"
@@ -118,6 +119,13 @@ func runDoctor() error {
 		}
 	}
 
+	// navegador: opcional, solo para capturas y revisión visual
+	if nav := capturas.Navegador(); nav == "" {
+		checks = append(checks, chequeoDoctor{"navegador", false, "sin navegador headless · corre agent-browser install o npx playwright install chromium-headless-shell"})
+	} else {
+		checks = append(checks, chequeoDoctor{"navegador", true, nav})
+	}
+
 	// sandbox: opcional; sin bwrap las pruebas corren sin aislar
 	switch task.EstadoSandbox() {
 	case "activo":
@@ -139,7 +147,7 @@ func runDoctor() error {
 			out.Line("✓ %s%s", idioma.T(c.Nombre), detalleDoctor(c))
 		} else {
 			out.Line("✗ %s  · %s", idioma.T(c.Nombre), idioma.T(c.Detalle))
-			if c.Nombre != "npx" && c.Nombre != "tmux" && c.Nombre != "claude" && c.Nombre != "remoto" && c.Nombre != "sandbox" {
+			if c.Nombre != "npx" && c.Nombre != "tmux" && c.Nombre != "claude" && c.Nombre != "remoto" && c.Nombre != "sandbox" && c.Nombre != "navegador" {
 				critico = true
 			}
 		}

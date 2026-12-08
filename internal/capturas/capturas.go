@@ -179,6 +179,8 @@ func Navegador() string {
 	for _, patron := range []string{
 		filepath.Join(casa, ".cache", "ms-playwright", "chromium_headless_shell-*", "chrome-*", "chrome-headless-shell"),
 		filepath.Join(casa, "Library", "Caches", "ms-playwright", "chromium_headless_shell-*", "chrome-*", "chrome-headless-shell"),
+		// el Chrome que baja agent-browser install
+		filepath.Join(casa, ".agent-browser", "browsers", "chrome-*", "chrome"),
 	} {
 		if m, _ := filepath.Glob(patron); len(m) > 0 {
 			return m[len(m)-1]
@@ -192,9 +194,20 @@ func Navegador() string {
 	return ""
 }
 
-// Instalar trae chrome-headless-shell con Playwright (unos 100 MB, una
-// vez por máquina). Sin node no hay forma.
+// Instalar trae un navegador headless una vez por máquina: con
+// agent-browser si está (su Chrome sirve a las capturas y al script de
+// flujos), si no chrome-headless-shell con Playwright. Sin ninguno ni
+// node no hay forma.
 func Instalar(ctx context.Context) error {
+	if _, err := exec.LookPath("agent-browser"); err == nil {
+		out, err := exec.CommandContext(ctx, "agent-browser", "install").CombinedOutput()
+		if err == nil && Navegador() != "" {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf(idioma.T("no se pudo instalar chrome-headless-shell · %s"), ultimas(string(out)))
+		}
+	}
 	if _, err := exec.LookPath("npx"); err != nil {
 		return errors.New(idioma.T("sin navegador para capturas y sin npx para instalar uno · instala chromium o node"))
 	}
@@ -219,6 +232,22 @@ func Tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 // falla: lo primero puede ser del entorno y no del arquitecto.
 var ErrNoLevanta = errors.New(idioma.T("la app no respondió"))
 
+// SinNavegadorDelScript reconoce el script de flujos que falla porque la
+// librería que usa (Playwright, Puppeteer) no tiene su navegador
+// descargado: es del entorno, el arquitecto no lo arregla reescribiendo.
+func SinNavegadorDelScript(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	for _, m := range []string{"Executable doesn't exist", "Could not find Chrome", "Could not find Chromium", "Failed to launch the browser process", "playwright install", "agent-browser install", "agent-browser: command not found", "agent-browser: not found"} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // ProbarFlujos levanta la app y corre solo la semilla y el script de
 // flujos: el error del script, con la cola de su salida, es lo que el
 // arquitecto necesita para corregirlo antes de repartir tareas. Sus PNG
@@ -239,7 +268,7 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 	}
 	nav := Navegador()
 	if nav == "" {
-		return nil, nil, errors.New(idioma.T("sin navegador headless · corre npx playwright install chromium-headless-shell"))
+		return nil, nil, errors.New(idioma.T("sin navegador headless · corre agent-browser install o npx playwright install chromium-headless-shell"))
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return nil, nil, err

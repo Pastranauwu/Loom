@@ -2,6 +2,19 @@
 
 Lo que falta y lo que hay que pulir. Se mantiene al día aquí, no en `CLAUDE.md`.
 
+## Plan: velocidad, arquitecto y modelos distintos de claude
+
+En orden. Cada fase cierra con lo medido, no con lo escrito: la siguiente se decide con esos números.
+
+1. **Medir antes de optimizar.** Tiempo por etapa en los artefactos de la corrida: del arquitecto (cuarto, capturas, suite base, consulta, cada vuelta del modelo, instalar dependencias, verificación, flujos, `ship.Estricto`) y de cada tarea (cuarto, dependencias, agente, `listo_cuando`, revisor, `suiteDeOla`). Hoy solo se mide gasto. Listo cuando `loom report` muestra la etapa más lenta de una corrida real. **Medición hecha (`state.Etapa`, `runs/_etapas/`); falta leerla en una corrida real.**
+2. **Menos rondas de corrección del arquitecto** (ver el punto 8 de "Mejoras Técnicas"). El estilo de comentario de `Idea:`/`Cases:` y el bloque `/** */` se normalizan por código en `esqueleto.Parse`; solo cuesta ronda lo que falta (stub sin casos, firma ausente). El navegador de capturas se chequea antes de llamar al modelo y, si falta, se avisa y se sigue sin capturas. Listo cuando una corrida real no paga rondas por formato ni por entorno. **Hecho en código (`normalizar`, `SinNavegadorDelScript`); falta la corrida real.**
+3. **Fallos de infraestructura iguales en todos los CLIs** (puntos 2 y 3 de "Motores"). Un 429 en codex u opencode espera el reset sin gastar intento, como claude; un error permanente (modelo inexistente, sin credencial) corta al instante en vez de esperar 25 s. **Hecho en código (`infraPermanente`, `infraCuota`); un 429 de codex/opencode a media tarea todavía gasta el intento.**
+4. **Capacidades del adaptador en vez de `ex.Name() == "claude"`.** `Executor` declara lo que soporta (sesión, tope en USD, consulta previa, espera de límite, tope de salida), como ya hace `ContinuaSesion`, y `planearEsqueleto`, el bucle y la ayuda de `--executor` (hoy dice "opencode o claude") lo leen de ahí. Un CLI nuevo se suma sin tocar el orquestador. **Hecho (`executor.Caps`): sesión, consulta, proveedor en el modelo, imágenes y modelo medio.**
+5. **`loom ide` sin Claude Code.** El conductor hoy exige `claude` (`cmd/loom/ide.go`). opencode y codex hablan MCP: el ide arranca con el CLI que haya y las mismas herramientas `loom_*`. Es lo que más abre el producto a otros modelos. **Hecho en código (`cliChat`, `chatTechLead`): sin claude arranca opencode o codex con el MCP de loom; falta una sesión real con cada uno.**
+6. **Codex con una tarea real**, después Gemini CLI (hoy `gemini-*` va por opencode) y Aider, cada uno del tamaño de `codex.go`. Codex no se usa de arquitecto mientras corra `--ephemeral`: cada corrección relee el repo.
+7. **API directa solo para roles sin herramientas** (revisor, examinador): una llamada HTTP sin arrancar un CLI. Implementador y arquitecto siguen en CLIs; un bucle de herramientas propio no se escribe.
+8. **Stubs por un modelo liviano** (punto 8 de "Mejoras Técnicas"): el arquitecto caro escribe el plano y las firmas, el liviano rellena `Idea:`/`Cases:` en paralelo. Va último porque es el de más riesgo para la calidad; se hace con el benchmark antes y después.
+
 ## Mejoras Técnicas y de Precisión
 1. **Mutation Score para el Examinador Ciego:** Falta integrar análisis de mutación (ej. `go-mutesting`) para verificar que las suites generadas realmente detecten fallos y no sean triviales.
 2. **Validación de Firmas por AST:** En el paso `interfaces` de la esclusa de salida, la comparación se hace por nombre de función/símbolo (`task.NombreDeFirma`). Falta implementar análisis sintáctico por AST para validar signaturas completas respetando tipos.
@@ -16,7 +29,7 @@ Lo que falta y lo que hay que pulir. Se mantiene al día aquí, no en `CLAUDE.md
 ## Motores de Agentes y Modelos
 1. **Modo API Directa:** Actualmente la ejecución depende obligatoriamente de los binarios instalados de `claude` (Claude Code) u `opencode`. Falta agregar un adaptador que permita llamadas directas a APIs (Anthropic, OpenAI, DeepSeek) sin requerir los CLIs externos.
 2. **Más CLIs:** Codex ya está (v1.9.1, sin verificar con una tarea real). Faltan Aider y Gemini CLI. En codex un límite de uso de la cuenta gasta el intento (claude espera al reset): falta ver el evento real para esperar igual.
-3. **Fallos de infraestructura (resuelto en lo básico):** el bucle repite sin gastar intento cuando el agente no llegó al modelo y releva de proveedor si insiste. Falta distinguir un error permanente (modelo mal escrito) de uno pasajero: hoy ambos esperan 25 s antes del diagnóstico.
+3. **Fallos de infraestructura (resuelto en lo básico):** el bucle repite sin gastar intento cuando el agente no llegó al modelo y releva de proveedor si insiste. El error permanente corta al instante y la cuota espera minutos (fase 3 del plan).
 
 ## Flujos de Tareas y Experiencia de Usuario
 1. **Soporte para Forjas Adicionales:** Integrar soporte nativo para GitLab (`glab`) o Bitbucket en el paso de entrega remota de `ship`.

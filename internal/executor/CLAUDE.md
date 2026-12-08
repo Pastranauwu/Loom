@@ -1,8 +1,8 @@
 # internal/executor: advertencias
 
-- **Un CLI nuevo se agrega en dos listas (`Todos`, `config.Clis`):** `TestClisDeConfigSonLosEjecutores` caza que se separen. Además: su prefijo de modelo en `ejecutorPara` y sus modelos en `config.preferidos`.
+- **Un CLI nuevo se agrega en dos listas (`Todos`, `config.Clis`) y con su fila en `capacidades`:** `TestClisDeConfigSonLosEjecutores` y `TestTodoEjecutorDeclaraCapacidades` cazan que se separen. Además: su prefijo de modelo en `ejecutorPara` y sus modelos en `config.preferidos`. El orquestador pregunta `Caps(cli)`, nunca compara `Name()`.
 - **claude corre con contexto limpio (`contextoLimpio`) y prompt de sistema propio (`sistemaClaude`):** sin settings de usuario ni MCP; el contexto base baja de 11,9k a 5,8k tokens por turno. No agregues `--disable-slash-commands`: también apaga las skills de `.claude/skills` del proyecto. Probado solo con una edición real de haiku.
-- **Un 429 de claude espera al `resetsAt` y relanza:** no gasta intento ni escala. En codex todavía lo gasta.
+- **Un 429 de claude espera al `resetsAt` y relanza:** no gasta intento ni escala. En codex y opencode lo cubre el bucle (`loop.infraCuota`) solo si el agente no llegó a gastar tokens; un 429 a media tarea gasta el intento.
 - **Sin saldo es de la corrida, no de la tarea (`SinSaldo`):** un 402 no se arregla reintentando ni escalando. La tarea queda pendiente y la corrida corta (`TestSinSaldoDejaTodoPendienteSinEscalar`).
 - **`Request.Effort` llega a opencode como `--variant`:** sin ella deepseek razona a su default en cada turno (revisor en flash: 96 s sin variante, 32 s con `low`). Una variante que el modelo no define cae a su default.
 - **opencode topa la salida en 32000 tokens (`entornoOpenCode`):** loom lo sube a 128000. Un plan cortado sale con 0 y `finish: "length"`; para diagnosticar: `opencode session list` y `opencode export <sesión>`.

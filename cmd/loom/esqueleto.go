@@ -89,17 +89,14 @@ func soltarSinRastro(ctx context.Context, root, id string) {
 }
 
 // exigeDocker decide si el arquitecto escribe y verifica el despliegue con
-// docker. Por defecto solo en un proyecto que se genera desde cero: un repo
-// que ya tiene código decidió cómo se despliega, y exigirle compose.yaml
-// hizo que el arquitecto borrara el docker-compose.yml de un Django en uso
-// y reescribiera su Dockerfile y su README. "sin docker" lo apaga y "con
-// docker" lo pide sobre código existente.
-func exigeDocker(pedido string, vacio bool) bool {
+// docker: solo si el pedido lo pide ("con docker" / "with docker"). Una
+// app chica, un CLI o una librería no se despliegan con compose, y
+// exigirlo costaba salida del arquitecto y rondas de corrección; sobre
+// código existente, además, borró un docker-compose.yml en uso. Las
+// imágenes se construyen solo en un release.
+func exigeDocker(pedido string) bool {
 	p := strings.ToLower(pedido)
-	if strings.Contains(p, "sin docker") {
-		return false
-	}
-	return vacio || strings.Contains(p, "con docker")
+	return strings.Contains(p, "con docker") || strings.Contains(p, "with docker")
 }
 
 // planearEsqueleto es el camino de requirements: el modelo grande
@@ -130,8 +127,12 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	// o no pasó la verificación, lo que escribió sigue ahí y se corrige
 	room.Aviso = func(m string) { out.Line("· %s …", m) }
 	defer func() { room.Aviso = nil }()
+	// etapa anota en runs/_etapas/<id>.jsonl cuánto tardó cada paso del arquitecto
+	etapa := func(nombre string, desde time.Time) { state.Etapa(root, id, "arquitecto."+nombre, desde) }
+	desde := time.Now()
 	soltarSinRastro(ctx, root, id)
 	r, err := room.Ensure(ctx, root, id, cfg.Base)
+	etapa("cuarto", desde)
 	if err != nil {
 		return err
 	}
@@ -141,15 +142,15 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	if err != nil {
 		previo = ""
 	}
-	// docker por defecto: el humano lo apaga en sus reglas ("sin docker")
-	// cuando lo que se construye no se despliega (una librería, un CLI)
-	sinDocker := !exigeDocker(pedido, pctx.EsVacio)
-	if !pctx.EsVacio && sinDocker && !strings.Contains(strings.ToLower(pedido), "sin docker") {
-		out.Line(idioma.T("· el repo ya tiene código · no se exige docker · pídelo con \"con docker\" en el spec"))
+	sinDocker := !exigeDocker(pedido)
+	if sinDocker {
+		out.Line(idioma.T("· sin docker · pídelo con \"con docker\" en el spec"))
 	}
 	// cómo se ve hoy, si ya se sabe levantar: el arquitecto planea un
 	// cambio visual contra la pantalla, no contra el código
+	desde = time.Now()
 	antes, sinSesion := capturas.SinRepetir(tomarCapturas(ctx, r.Path, cfg.Pantallas, r.Puerto, filepath.Join(loop.RunsDir(root), id, "antes")))
+	etapa("capturas", desde)
 	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Capturas: antes, SinSesion: sinSesion}
 	// la respuesta guardada se busca por el pedido sin el estado de la
 	// suite: su salida cambia por tiempos y tiraría un plan ya pagado
@@ -176,7 +177,10 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	// mira en el cuarto recién creado; uno retomado ya trae cambios
 	if sucio, _ := gitEn(r.Path, "status", "--porcelain"); guardada == "" && !pctx.EsVacio && strings.TrimSpace(cfg.Pruebas) != "" && strings.TrimSpace(sucio) == "" {
 		out.Line(idioma.T("· corriendo la suite en la base antes de planear · %s …"), cfg.Pruebas)
-		if pd.SuiteRota = esqueleto.SuiteBase(ctx, r.Path, cfg.Pruebas, pruebaTimeout, room.Entorno(r.Path)); pd.SuiteRota != "" {
+		desde = time.Now()
+		pd.SuiteRota = esqueleto.SuiteBase(ctx, r.Path, cfg.Pruebas, pruebaTimeout, room.Entorno(r.Path))
+		etapa("suite_base", desde)
+		if pd.SuiteRota != "" {
 			ultima := pd.SuiteRota[strings.LastIndex(pd.SuiteRota, "⏎")+1:]
 			out.Line(idioma.T("· la suite ya falla en %s antes de cualquier cambio · %s"), cfg.Base, strings.TrimSpace(strings.TrimPrefix(ultima, "⏎")))
 			out.Line(idioma.T("· el arquitecto lo recibe como dato · si es algo de la base, arreglarlo ahí primero (ctrl+c) sale más barato"))
@@ -188,14 +192,16 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 		sesion = ""
 	}
 	// paso 1: qué hará y si tiene dudas, en la misma sesión que luego
-	// escribe el esqueleto. Solo claude guarda sesión; sin ella no hay consulta
+	// escribe el esqueleto (executor.Capacidades.Consulta)
 	inicio := ""
-	if guardada == "" && sesion == "" && ex.Name() == "claude" {
+	if guardada == "" && sesion == "" && executor.Caps(ex.Name()).Consulta {
 		base := executor.Request{RoomPath: r.Path, Prompt: original, Model: modelo, Timeout: timeout, Env: room.Entorno(r.Path), Effort: "medium", TopeUSD: cfg.TopeArquitectoUSD}
+		desde = time.Now()
 		s, i, err := consultarArquitecto(ctx, root, id, ex, base, clave, func(res executor.Result) {
 			reg.Registrar(ex.Name(), tokensDe(res.Tokens).Gasto())
 			guardarLogConsulta(root, id, base.Prompt+pasoConsulta, res)
 		})
+		etapa("consulta", desde)
 		if err != nil {
 			return err
 		}
@@ -219,6 +225,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			out.Line(idioma.T("· reusando la respuesta guardada del arquitecto · borra %s para rehacerlo"), rutaRespuestaEsqueleto(root, id))
 			texto, err = guardada, nil
 		} else {
+			desde = time.Now()
 			err = esperarPlan(titulo, func(avance func(string)) error {
 				req := executor.Request{
 					RoomPath: r.Path,
@@ -257,6 +264,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 				}
 				return err
 			})
+			etapa("modelo", desde)
 		}
 		if texto != "" {
 			jsonPrevio = texto
@@ -272,9 +280,12 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 		// instala es un error del arquitecto (un paquete que no existe):
 		// se le devuelve para que lo corrija, no se tira lo pagado
 		problemas = nil
+		desde = time.Now()
 		if err := room.InstalarDependencias(ctx, r.Path); err != nil {
 			problemas = append(problemas, "las dependencias no instalan (corrige el manifiesto: quita o reemplaza lo que no existe en el registro): "+err.Error())
 		}
+		etapa("dependencias", desde)
+		desde = time.Now()
 		res, err = esqueleto.Parse(texto)
 		if err != nil {
 			problemas = append(problemas, err.Error())
@@ -282,6 +293,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			problemas = append(problemas, esqueleto.Problemas(ctx, esqueleto.Verificacion{
 				Dir: r.Path, Base: r.Commit, Docker: !sinDocker, Zonas: zonas, Timeout: pruebaTimeout, Env: room.Entorno(r.Path),
 			}, res)...)
+			etapa("verificacion", desde)
 			// sin script, la revisión visual solo ve cada ruta recién
 			// abierta: en una corrida real, el formulario que se cambiaba solo aparece
 			// después de elegir una foto, y nadie lo vio nunca
@@ -307,18 +319,25 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			// hace rechazar tareas que no lo son; se prueba antes de repartir
 			if p, _ := cfg.Pantallas.Completar(res.Pantallas); ui && len(problemas) == 0 && p.Script != "" && !p.Vacia() && capturas.Navegador() != "" {
 				dir := filepath.Join(loop.RunsDir(root), id, fmt.Sprintf("flujos-prueba-%d", vuelta))
+				desde = time.Now()
 				err := capturas.ProbarFlujos(ctx, r.Path, p, r.Puerto, room.Entorno(r.Path), dir)
+				etapa("flujos", desde)
 				// la app ya no levantaba antes de que el arquitecto tocara
 				// nada: es del entorno, y devolvérselo como script roto
 				// gastaba las correcciones y tiraba el esqueleto
 				if errors.Is(err, capturas.ErrNoLevanta) && !cfg.Pantallas.Vacia() && len(antes) == 0 {
 					out.Line(idioma.T("· sin probar \"pantallas.script\" · %s"), err)
+				} else if capturas.SinNavegadorDelScript(err) {
+					// el navegador de Playwright/Puppeteer sin descargar no
+					// lo arregla el arquitecto: se avisa y no cuesta ronda
+					out.Line(idioma.T("· sin probar \"pantallas.script\" · falta el navegador de su librería · %s"), err)
 				} else if err != nil {
 					problemas = append(problemas, "\"pantallas.script\" no funciona contra la app levantada (revisa rutas, selectores y que el navegador que usa esté instalado): "+err.Error())
 				}
 			}
 			// lo que la entrega va a frenar del código que el arquitecto
 			// escribió (firmas sin tipos, any): ninguna tarea lo arregla
+			desde = time.Now()
 			if _, err := gitEn(r.Path, "add", "-A"); err == nil {
 				if d, err := gitEn(r.Path, "diff", "--cached", r.Commit); err == nil {
 					if h := ship.Estricto(d, task.Task{}); h != "" {
@@ -326,6 +345,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 					}
 				}
 			}
+			etapa("estricto", desde)
 			// una sola vez y solo sobre un plano recién pagado: si el
 			// arquitecto mantiene su reparto, se acepta
 			if p := esqueleto.Demasiadas(res); p != "" && vuelta == 0 && guardada == "" {

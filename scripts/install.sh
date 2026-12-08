@@ -68,6 +68,15 @@ if [ ! -f "$HOME/.loom/language" ] && (exec < /dev/tty) 2>/dev/null; then
   mkdir -p "$HOME/.loom" && echo "$idioma" > "$HOME/.loom/language"
 fi
 
+# navegador para capturas y flujos: agent-browser (opcional, ligero)
+if ! command -v agent-browser >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && [ -z "${LOOM_SIN_NAVEGADOR:-}" ]; then
+  echo "instalando agent-browser para las capturas (LOOM_SIN_NAVEGADOR=1 lo salta)"
+  npm i -g agent-browser >/dev/null 2>&1 || echo "no se pudo instalar agent-browser · corre: npm i -g agent-browser"
+fi
+if command -v agent-browser >/dev/null 2>&1 && ! ls "$HOME"/.agent-browser/browsers/chrome-*/chrome >/dev/null 2>&1; then
+  agent-browser install >/dev/null 2>&1 || echo "no se pudo bajar el navegador · corre: agent-browser install"
+fi
+
 echo
 echo "siguiente paso: $bin doctor"
 echo "si todo está verde: $bin init"

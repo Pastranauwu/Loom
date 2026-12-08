@@ -80,7 +80,7 @@ var avisoVisual sync.Once
 func veImagenes(modelo, cli string) bool {
 	m := strings.ToLower(modelo)
 	if m == "" {
-		return cli != "opencode"
+		return executor.Caps(cli).VeImagenes
 	}
 	if !strings.Contains(m, "/") {
 		return true

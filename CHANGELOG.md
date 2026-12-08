@@ -3,6 +3,15 @@
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
 ## Sin publicar
+
+## v2.13.0 (8 dic 2026)
+- **agent-browser para capturas y flujos:** `Navegador` usa el Chrome que baja `agent-browser install`, `Instalar` lo prefiere a Playwright, el arquitecto escribe el script de flujos con agent-browser si está, `doctor` muestra el navegador y `install.sh` instala agent-browser si hay npm (`LOOM_SIN_NAVEGADOR=1` lo salta)
+- **`loom ide` sin Claude Code:** si `claude` no está, el chat del conductor arranca con opencode (agente `loom-techlead`, permisos por herramienta) o codex, ambos con el MCP de loom y el mismo prompt de rol.
+- **Capacidades por CLI (`executor.Caps`):** el orquestador ya no compara nombres de CLI para decidir sesión, consulta previa del arquitecto, imágenes o modelo por defecto; la ayuda de `--executor` lista los CLIs reales.
+- **Docker solo a pedido:** el arquitecto ya no escribe `compose.yaml`, Dockerfiles ni `.dockerignore` salvo que el spec diga "con docker" o "with docker" (antes era por defecto en un repo vacío y "with docker" en inglés no se reconocía). Una app chica, un CLI o una librería no los necesitan y costaban rondas.
+- **El arquitecto no paga rondas por formato ni por entorno:** los bloques `/** */` y las variantes de `Idea:`/`Casos:` se normalizan en disco antes de verificar, y un script de flujos que falla por falta de navegador se avisa en vez de devolverse.
+- **Fallos de proveedor más finos:** un modelo inexistente, una key inválida o un CLI sin login cortan al instante y relevan de proveedor (antes esperaban 25 s); un límite de cuota de codex u opencode espera 1, 5 y 15 min sin gastar intento.
+- **Tiempo por etapa:** cada corrida anota en `.loom/runs/_etapas/<id>.jsonl` cuánto tardó cada etapa: del arquitecto (cuarto, capturas, suite base, consulta, cada vuelta del modelo, dependencias, verificación, flujos, estricto) y de cada tarea (cuarto, dependencias, agente, `listo_cuando`, revisor) y la suite de cada oleada. `loom report` muestra la etapa más lenta y `--json` trae todas (`etapas`).
 - **GIF del README sobre `loom ide`:** recorre el ide entero: conductor, tablero en vivo con dos agentes, detalle de una tarea, mapa con las tareas en obra, `ship --all` dentro del ide, grafo de git, tablero completo (F3), ayuda (F1) y consumo.
 - **`loom ide` en inglés de punta a punta:** los pasos y detalles de `ship` (esclusa, rama de entrega, integradas, aceptación…), las ventanas de consumo (semanal, mensual), los campos y el estado del detalle de una tarea y la fecha del grafo de git (ahora `AAAA-MM-DD`, sin depender del locale) salían en español. La cabecera ya no muestra el hostname mientras claude no pone su título.
 - **El detalle de una tarea en curso dice que corre:** con el primer intento en marcha mostraba "la tarea todavía no corre" (el intento se anota al terminar).

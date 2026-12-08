@@ -977,6 +977,31 @@ func TestFalloDeInfraSeRepiteSinGastarIntento(t *testing.T) {
 	}
 }
 
+func TestFalloDeInfraPermanenteCortaYCuotaEsperaMas(t *testing.T) {
+	casos := []struct {
+		msg   string
+		veces int
+	}{
+		{"Error: model not found: claude-sonet-9", 1},                 // esperar no arregla un modelo mal escrito
+		{"Invalid API key · Please run /login", 1},                    // ni una key ausente
+		{"last status: 429 Too Many Requests", 1 + len(esperasCuota)}, // la cuota sí vuelve
+		{"401 Upstream request failed", 1 + len(esperasInfra)},
+	}
+	for _, c := range casos {
+		root := repoConCommit(t)
+		ag := &agenteFalso{nombre: "falso", hacer: func(int, Request) (string, int, error) {
+			return c.msg, 1, errors.New("exit status 1")
+		}}
+		outcome, err := Run(context.Background(), optsDePrueba(t, root, ag, tareaDePrueba()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !outcome.Infra || outcome.Intentos != 1 || ag.veces != c.veces {
+			t.Errorf("%q: llamadas = %d, outcome = %+v; quiero Infra tras %d llamadas", c.msg, ag.veces, outcome, c.veces)
+		}
+	}
+}
+
 func TestLoQueLaEsclusaRechazaraEsRojoEnElIntento(t *testing.T) {
 	root := repoConCommit(t)
 	ag := &agenteFalso{nombre: "falso", tokens: Tokens{Entrada: 10, Salida: 5}}

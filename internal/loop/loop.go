@@ -20,6 +20,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/sealed"
 	"github.com/Pastranauwu/loom/internal/skills"
+	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -231,6 +232,12 @@ type Outcome struct {
 // esperasInfra son las pausas antes de repetir una invocación que no
 // llegó al modelo. Variable para que las pruebas no esperen.
 var esperasInfra = []time.Duration{5 * time.Second, 20 * time.Second}
+
+// esperasCuota reemplazan a esperasInfra cuando el proveedor respondió con
+// límite de cuota (infraCuota): 5 s no alcanzan para que se abra la
+// ventana. claude espera el reset exacto dentro del adaptador; esto cubre
+// a codex y opencode, que no lo informan en un formato conocido.
+var esperasCuota = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 
 // Run dirige el bucle de intentos e instrumenta cada uno en attempts.jsonl.
 // Devuelve el Outcome; solo error si el mecanismo falla (no si la tarea
@@ -493,12 +500,14 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		if reanudado {
 			req.Sesion, req.Prompt = sesion, promptContinuar(prevErr)
 		}
+		inicioAgente := time.Now()
 		res, agentErr := o.Agent.Run(ctx, req)
 		if reanudado && res.Tokens.Turnos == 0 {
 			// sesión muerta: sin turnos no hubo modelo, se repite entero
 			reanudado, req.Sesion, req.Prompt = false, "", completo
 			res, agentErr = o.Agent.Run(ctx, req)
 		}
+		state.Etapa(o.Root, o.Task.ID, "agente", inicioAgente)
 		if res.Sesion != "" {
 			sesion = res.Sesion
 		}
@@ -555,6 +564,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		var salida string
 		var code *int
 		if detener == nil {
+			inicioPrueba := time.Now()
 			salida, code = runPrueba(ctx, o.Room.Path, o.Task.ListoCuando, o.PruebaTimeout, o.Env, o.Task.Red)
 			// verde sin la prueba de la tarea: el runner ignoró el archivo
 			// que listo_cuando nombra y todavía no existe, y corrió solo las
@@ -574,6 +584,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 					salida = "The test you wrote passes WITHOUT your implementation: the code was restored to how it was before the task, your test was kept and done_when stayed green. That proves nothing the contract asks for. Rewrite it so it exercises the new code and fails without it (call what you implemented and compare with the contract's Cases:)."
 				}
 			}
+			state.Etapa(o.Root, o.Task.ID, "listo_cuando", inicioPrueba)
 		}
 		pasaron, fallaron := ParseTestCounts(salida)
 		fin := time.Now().UTC()
@@ -691,6 +702,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			// cerrar deja en el intento lo que costó juzgarlo, antes de guardarlo
 			cerrar := func() {
 				a.Revision.Tokens, a.Revision.Segundos = &rev, int(time.Since(inicioRev).Seconds())
+				state.Etapa(o.Root, o.Task.ID, "revisor", inicioRev)
 			}
 			gastar := func(tk Tokens) {
 				rev.Entrada += tk.Entrada
@@ -761,9 +773,13 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		// ser de un momento: se espera y se repite sin gastar el intento.
 		// Si insiste, reintentar más solo retrasa el diagnóstico.
 		if falloDeInfra(res, agentErr, archivos) {
-			if infra < len(esperasInfra) && ctx.Err() == nil {
+			esperas := esperasInfra
+			if infraCuota(a.ErrorAgente) {
+				esperas = esperasCuota
+			}
+			if infra < len(esperas) && !infraPermanente(a.ErrorAgente) && ctx.Err() == nil {
 				select {
-				case <-time.After(esperasInfra[infra]):
+				case <-time.After(esperas[infra]):
 				case <-ctx.Done():
 				}
 				infra++
