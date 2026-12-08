@@ -651,12 +651,18 @@ func (g generadorPlan) Generar(ctx context.Context, prompt string) (string, erro
 // esperarPlan corre el planificador mostrando el tiempo que lleva y sus
 // avances: en la TUI bajo el spinner, en --plain como líneas.
 func esperarPlan(titulo string, trabajo func(avance func(string)) error) error {
+	root, _ := projectRoot()
+	anotar, cerrar := tui.AnotarAvance(root, titulo)
+	defer cerrar()
+	conAnotar := func(avance func(string)) func(string) {
+		return func(s string) { anotar(s); avance(s) }
+	}
 	if esTUI() {
-		return tui.EsperarConAvances(titulo, trabajo)
+		return tui.EsperarConAvances(titulo, func(avance func(string)) error { return trabajo(conAnotar(avance)) })
 	}
 	out.Line("· %s", titulo)
 	inicio := time.Now()
-	return trabajo(func(s string) { out.Line("  %s · %s", tui.Duracion(time.Since(inicio)), s) })
+	return trabajo(conAnotar(func(s string) { out.Line("  %s · %s", tui.Duracion(time.Since(inicio)), s) }))
 }
 
 // planGuardado reusa la respuesta cruda del planificador mientras el

@@ -174,7 +174,7 @@ ANSWER AT THE END WITH ONLY THIS JSON
   "tasks": [
     {
       "title": "short lowercase phrase",
-      "why": "which requirement it covers",
+      "why": "2-4 terse steps of 2-4 words joined by ' · ' (e.g. 'insert header · route flow'), then the requirement it covers",
       "covers": ["the requirement ids it implements, as they come in the request: \"R-a1b2c3\""],
       "done_when": "command that runs only this module's test",
       "only_touch": ["the stub or the file that changes", "its test file"],

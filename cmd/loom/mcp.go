@@ -221,7 +221,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
-		{Name: "loom_board", Description: "Task board, compact. The first call lists every task; later calls return only what changed since the last one (or 'no changes'). Pass full to list everything again. Pass wait (seconds, up to 600) to sleep until an ALERT: a task finished, a task stopped and needs you, or the run ended. Progress inside a task (attempts, phases) does not wake you. Loop on it until the run ends: every other poll costs you a full turn.",
+		{Name: "loom_board", Description: "Task board, compact. The first call lists every task; later calls return only what changed since the last one (or 'no changes'). Pass full to list everything again. Pass wait (seconds, up to 600) to sleep until something worth a turn: UPDATE when a task finished or appeared, ALERT when a task stopped and needs you, or the run ended. Progress inside a task (attempts, phases) does not wake you. Loop on it until the run ends: every other poll costs you a full turn.",
 			Schema: schema(map[string]string{"full": "boolean:list every task again", "wait": "number:seconds to block until a task changes (max 600)"}),
 			Call: func(a map[string]any) (string, error) {
 				dir, err := projectDir(a)
@@ -249,7 +249,11 @@ func mcpTools(exe string) []mcp.Tool {
 					if err != nil || fin != "" || alerta || time.Now().After(hasta) {
 						if espera > 0 && !on(a, "full") && err == nil {
 							if al := alertasBoard(d); al != "" {
-								d = "ALERT · " + al
+								// ALERT solo si algo pide al humano; terminar bien es UPDATE
+								d = "UPDATE · " + al
+								if strings.Contains(al, "needs you") {
+									d = "ALERT · " + al
+								}
 							} else if !quieto {
 								avance = d
 							}

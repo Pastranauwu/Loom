@@ -168,12 +168,14 @@ func estiloIDE(s, root, exe string) {
 	// - Decorado (fondo, cabecera, barra, separador): ignora.
 	// - Modo copia: scroll-up / scroll-down 3 líneas.
 	// - Navegador (tareas / mapa): select-pane y send-keys -M para que Bubble Tea reciba la rueda.
-	// - Chat en pantalla alterna: PgUp/PgDn es el desplazamiento propio de
+	// - Chat que pide el ratón (mouse_any_flag, Claude en pantalla completa):
+	//   send-keys -M, que desplace él; PgUp le movía el cursor del prompt.
+	// - Chat en pantalla alterna sin ratón: PgUp/PgDn es el desplazamiento propio de
 	//   Claude; las flechas recorren su historial y tmux no tiene búfer ahí.
 	// - Terminal normal: select-pane y entra a copy-mode -e para su historial.
-	loomWheelUp := fmt.Sprintf(`if-shell -F -t = "%s" { if-shell -F -t = "#{pane_in_mode}" { send-keys -t = -X -N 3 scroll-up } { if-shell -F -t = "%s" { select-pane -t = ; send-keys -M } { if-shell -F -t = "#{alternate_on}" { select-pane -t = ; send-keys -t = -N 3 PPage } { select-pane -t = ; copy-mode -e ; send-keys -X -N 3 scroll-up } } } }`, noDecorado, isNav)
+	loomWheelUp := fmt.Sprintf(`if-shell -F -t = "%s" { if-shell -F -t = "#{pane_in_mode}" { send-keys -t = -X -N 3 scroll-up } { if-shell -F -t = "%s" { select-pane -t = ; send-keys -M } { if-shell -F -t = "#{mouse_any_flag}" { select-pane -t = ; send-keys -M } { if-shell -F -t = "#{alternate_on}" { select-pane -t = ; send-keys -t = -N 3 PPage } { select-pane -t = ; copy-mode -e ; send-keys -X -N 3 scroll-up } } } } }`, noDecorado, isNav)
 
-	loomWheelDown := fmt.Sprintf(`if-shell -F -t = "%s" { if-shell -F -t = "#{pane_in_mode}" { send-keys -t = -X -N 3 scroll-down } { if-shell -F -t = "%s" { select-pane -t = ; send-keys -M } { if-shell -F -t = "#{alternate_on}" { select-pane -t = ; send-keys -t = -N 3 NPage } { select-pane -t = } } } }`, noDecorado, isNav)
+	loomWheelDown := fmt.Sprintf(`if-shell -F -t = "%s" { if-shell -F -t = "#{pane_in_mode}" { send-keys -t = -X -N 3 scroll-down } { if-shell -F -t = "%s" { select-pane -t = ; send-keys -M } { if-shell -F -t = "#{mouse_any_flag}" { select-pane -t = ; send-keys -M } { if-shell -F -t = "#{alternate_on}" { select-pane -t = ; send-keys -t = -N 3 NPage } { select-pane -t = } } } } }`, noDecorado, isNav)
 
 	defWheelUp := `if-shell -F "#{||:#{alternate_on},#{pane_in_mode},#{mouse_any_flag}}" { send-keys -M } { copy-mode -e }`
 	_ = tmux("bind-key", "-T", "root", "WheelUpPane", "if-shell", "-F", enLoom, loomWheelUp, defWheelUp)

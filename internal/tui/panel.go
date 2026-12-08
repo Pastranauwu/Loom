@@ -69,23 +69,25 @@ func (m panelModel) pedirGit() tea.Cmd {
 }
 
 // reConvencional separa tipo, alcance, ruptura y asunto de un Conventional Commit.
-var reConvencional = regexp.MustCompile(`^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\(([^)]*)\))?(!)?: (.*)$`)
+var reConvencional = regexp.MustCompile(`^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert|wip)(\(([^)]*)\))?(!)?: (.*)$`)
 
 // tipoGit pinta el tipo con ancho fijo y color por peso: feat en el acento,
-// fix en alerta, perf en espera, el resto apagado. Sin tipo, un punto.
+// fix en alerta, perf y test en espera, wip apagado, el resto en tinta. Sin tipo, un punto.
 func tipoGit(asunto string) string {
 	m := reConvencional.FindStringSubmatch(asunto)
 	if m == nil {
 		return estiloApagado.Render(fmt.Sprintf("%-9s", "·")) + lipgloss.NewStyle().Foreground(tinta).Render(asunto)
 	}
-	color := apagado
+	color := tinta
 	switch m[1] {
 	case "feat":
 		color = presion
 	case "fix":
 		color = alerta
-	case "perf":
+	case "perf", "test":
 		color = espera
+	case "wip":
+		color = apagado
 	}
 	s := lipgloss.NewStyle().Foreground(color).Bold(m[1] == "feat" || m[1] == "fix").Render(fmt.Sprintf("%-9s", m[1]))
 	if m[4] != "" {
@@ -331,7 +333,21 @@ func (m panelModel) View() string {
 
 // listaTareas draws the tasks grouped by state; the window follows the cursor.
 func (m panelModel) listaTareas(alto int) ([]string, int) {
+	var avance []string
+	for i, l := range leerAvance(m.root, 8) {
+		if i == 0 {
+			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(l))
+			continue
+		}
+		avance = append(avance, estiloApagado.Render("  "+l))
+	}
+	if len(avance) > 0 {
+		avance = append(avance, "")
+	}
 	if len(m.filas) == 0 {
+		if len(avance) > 0 {
+			return avance, 0
+		}
 		return []string{estiloApagado.Render(idioma.T("sin tareas · pídele a Claude un spec"))}, 0
 	}
 	sel := ""
@@ -359,6 +375,6 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 		}
 		ls = append(ls, lineaSticker{})
 	}
-	desde, hasta := ventana(lineaSel, len(ls), alto)
-	return pintar(ls[desde:hasta], max(m.ancho, 20)), 0
+	desde, hasta := ventana(lineaSel, len(ls), max(alto-len(avance), 1))
+	return append(avance, pintar(ls[desde:hasta], max(m.ancho, 20))...), 0
 }

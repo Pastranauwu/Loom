@@ -164,6 +164,9 @@ func runApplyTodos(root, filePath string, runImmediately, dryRun bool) (spec.Spe
 // cargado. origen es el nombre con que se lo muestra al humano.
 func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun bool) (spec.Spec, error) {
 	filePath := origen
+	if !dryRun {
+		_ = asegurarGitignore(root)
+	}
 	if n := contarSinContrato(s.Tasks); n > 0 || (len(s.Tasks) == 0 && len(s.Requirements) > 0) {
 		if dryRun {
 			// en seco no se gastan tokens: se marca lo que completará la IA

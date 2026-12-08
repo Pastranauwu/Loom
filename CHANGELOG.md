@@ -4,6 +4,14 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.2 (8 dic 2026)
+- **Detalle de tarea legible:** el "porque" sale en frases cortas, una por línea (el planificador y el arquitecto ahora las piden así), y `listo_cuando` se lee como "pasa TestX en ./pkg" con el comando real debajo, sin el prefijo de `verificar`.
+- **Avance mientras planea:** el planificador, el arquitecto y demás esperas dejan su avance en `.loom/avance.log` y el panel de tareas de `loom ide` lo muestra.
+- **Colores por tipo de commit en GIT:** test y perf en ámbar, wip apagado; chore y docs en tinta normal.
+- **`ALERT` solo si una tarea se detiene:** terminar o aparecer una tarea es `UPDATE`.
+- **`.loom/.gitignore` completo:** `init` y `apply` agregan lo que falte (pr, logs, `*-crudo.json`, pids).
+- **`loom ide --cli`** elige claude, opencode o codex; la rueda del ratón llega directa al chat cuando éste pide el ratón.
+
 ## v2.13.1 (8 dic 2026)
 - **Capturas de escritorio más baratas:** se toman a escala 0.75 (`escala`): la página se acomoda a 1280 px y la imagen sale de 960x600, ~45% menos tokens por foto sin cambiar el diseño.
 - **Sin agent-browser:** capturas y script de flujos usan solo chrome-headless-shell de Playwright (el motor, sin interfaz); `install.sh` lo baja con `npx playwright install chromium-headless-shell`.

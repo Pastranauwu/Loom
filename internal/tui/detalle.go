@@ -1,9 +1,11 @@
 package tui
 
 import (
-	"github.com/Pastranauwu/loom/internal/idioma"
+	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Pastranauwu/loom/internal/idioma"
 
 	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/loop"
@@ -22,7 +24,9 @@ func detalleTarea(root, id string, ancho int) []lineaSticker {
 	}
 	var ls []lineaSticker
 	campo := func(nombre, valor string, color [3]int) {
-		nombre = idioma.T(nombre)
+		if nombre != "" {
+			nombre = idioma.T(nombre)
+		}
 		if valor == "" {
 			return
 		}
@@ -38,8 +42,16 @@ func detalleTarea(root, id string, ancho int) []lineaSticker {
 	st, _ := state.Get(root, id)
 	ls = append(ls, lineaSticker{texto: id + "  " + t.Titulo, color: rgbPresion}, lineaSticker{})
 	campo("estado", idioma.T(strings.ReplaceAll(st.Estado, "_", " ")), rgbTinta)
-	campo("porque", t.Porque, rgbTinta)
-	campo("listo_cuando", t.ListoCuando, rgbTinta)
+	for i, f := range frases(t.Porque) {
+		nombre := "porque"
+		if i > 0 {
+			nombre = ""
+		}
+		campo(nombre, "· "+f, rgbTinta)
+	}
+	resumen, cmd := listoLegible(t.ListoCuando)
+	campo("listo_cuando", resumen, rgbTinta)
+	campo("", cmd, rgbApagado)
 	campo("tocar_solo", strings.Join(t.TocarSolo, ", "), rgbTinta)
 	campo("depende_de", strings.Join(t.DependeDe, ", "), rgbTinta)
 	campo("peso", t.Peso, rgbTinta)
@@ -93,4 +105,62 @@ func envolver(s string, ancho int) []string {
 		linea += p
 	}
 	return append(out, linea)
+}
+
+// frases parte el porqué en frases cortas, una por línea: el modelo lo
+// escribe de corrido y en el panel se lee mejor en pasos.
+func frases(s string) []string {
+	var out []string
+	for _, f := range regexp.MustCompile(`\s*(?:·|;|\. )\s*`).Split(strings.TrimSpace(s), -1) {
+		if f = strings.TrimSuffix(strings.TrimSpace(f), "."); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+var (
+	reGoTest  = regexp.MustCompile(`go test\b[^&|;]*`)
+	reRun     = regexp.MustCompile(`-run[ =]['"]?\^?([\w|/]+?)\$?['"]?(?:\s|$)`)
+	rePaquete = regexp.MustCompile(`(?:^|\s)(\.{1,2}/\S*)`)
+	rePytest  = regexp.MustCompile(`pytest\b[^&|;]*?\s([\w./-]+\.py)(?:::(\w+))?`)
+	reJS      = regexp.MustCompile(`(?:vitest|jest)\b[^&|;]*?\s([\w./-]+\.(?:test|spec)\.[jt]sx?)`)
+	reCargo   = regexp.MustCompile(`cargo test(?:\s+([\w:]+))?`)
+)
+
+// listoLegible quita el prefijo de verificar que el esqueleto antepone a
+// cada tarea (conVerificar: "<verificar> && (<prueba>)") y resume la
+// prueba en palabras. Sin forma conocida, el resumen queda vacío y se ve
+// solo el comando.
+func listoLegible(listo string) (resumen, cmd string) {
+	cmd = strings.TrimSpace(listo)
+	if i := strings.Index(cmd, " && ("); i >= 0 && strings.HasSuffix(cmd, ")") {
+		cmd = cmd[i+5 : len(cmd)-1]
+	}
+	if g := reGoTest.FindString(cmd); g != "" {
+		pkg := "./..."
+		if m := rePaquete.FindStringSubmatch(g); m != nil {
+			pkg = m[1]
+		}
+		if m := reRun.FindStringSubmatch(g); m != nil {
+			return idioma.T("pasa ") + strings.ReplaceAll(m[1], "|", ", ") + idioma.T(" en ") + pkg, cmd
+		}
+		return idioma.T("pasan las pruebas de ") + pkg, cmd
+	}
+	if m := rePytest.FindStringSubmatch(cmd); m != nil {
+		if m[2] != "" {
+			return idioma.T("pasa ") + m[2] + idioma.T(" en ") + m[1], cmd
+		}
+		return idioma.T("pasan las pruebas de ") + m[1], cmd
+	}
+	if m := reJS.FindStringSubmatch(cmd); m != nil {
+		return idioma.T("pasan las pruebas de ") + m[1], cmd
+	}
+	if m := reCargo.FindStringSubmatch(cmd); m != nil {
+		if m[1] != "" {
+			return idioma.T("pasa ") + m[1] + " (cargo)", cmd
+		}
+		return idioma.T("pasan las pruebas de cargo"), cmd
+	}
+	return cmd, ""
 }

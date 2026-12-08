@@ -40,7 +40,7 @@ var mcpSoloLectura = []string{"loom_map", "loom_board", "loom_ps", "loom_check",
 	"loom_doctor", "loom_usage", "loom_standup", "loom_spec_guide", "loom_manual", "loom_log", "loom_apply_dry_run", "loom_skills"}
 
 func newIDECmd() *cobra.Command {
-	return &cobra.Command{
+	c := &cobra.Command{
 		Use:   "ide",
 		Short: "open the loom workspace: agent chat (2/3) with board, map and usage (1/3)",
 		Long: `Opens a tmux session: your agent chat (claude, else opencode or codex),
@@ -54,9 +54,16 @@ come back to the same session.`,
 			if err != nil {
 				return err
 			}
+			switch chatElegido {
+			case "", "claude", "opencode", "codex":
+			default:
+				return fmt.Errorf("cli desconocido %q · usa claude, opencode o codex", chatElegido)
+			}
 			return runIDE(root)
 		},
 	}
+	c.Flags().StringVar(&chatElegido, "cli", "", "agent chat: claude, opencode or codex (default: the first installed); close the session first to switch")
+	return c
 }
 
 var noNombre = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -153,7 +160,16 @@ func sinPlugins(settings string) string {
 }
 
 // cliChat es el CLI del chat: claude si está, si no opencode o codex.
+// chatElegido es --cli de loom ide; vacío, el primero instalado
+var chatElegido string
+
 func cliChat() string {
+	if chatElegido != "" {
+		if _, err := exec.LookPath(chatElegido); err == nil {
+			return chatElegido
+		}
+		return ""
+	}
 	for _, c := range []string{"claude", "opencode", "codex"} {
 		if _, err := exec.LookPath(c); err == nil {
 			return c

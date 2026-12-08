@@ -108,8 +108,7 @@ func runInit(cwd, pruebasFlag, plantilla, cli string, in io.Reader, sinSkills bo
 	}
 	// lo que se versiona es el plan (tasks, config, feature, intención);
 	// cuartos, logs de corridas y capturas son de la máquina
-	gitignore := filepath.Join(config.Dir(root), ".gitignore")
-	if err := os.WriteFile(gitignore, []byte("rooms/\nruns/\ncorridas/\nredteam/\npuntas.json\n"), 0o644); err != nil {
+	if err := asegurarGitignore(root); err != nil {
 		return err
 	}
 	cfg := config.Config{
@@ -325,4 +324,36 @@ func registrarMCP(root string) {
 		return
 	}
 	out.Line(idioma.T("✓ claude conectado a loom por MCP (herramientas loom_*)"))
+}
+
+// ignoradosLoom es lo de .loom que es de la máquina: cuartos, corridas,
+// pids, logs, respuestas crudas guardadas, el grafo del repo y el PR armado.
+var ignoradosLoom = []string{"rooms/", "runs/", "corridas/", "redteam/", "pr/", "puntas.json",
+	"repo-graph.json", "*-crudo.json", "*.pid", "*.log"}
+
+// asegurarGitignore agrega a .loom/.gitignore lo que le falte de
+// ignoradosLoom sin tocar lo que el humano puso. Corre también en apply:
+// un proyecto creado con una versión vieja dejaba esos archivos sueltos en git.
+func asegurarGitignore(root string) error {
+	ruta := filepath.Join(config.Dir(root), ".gitignore")
+	b, _ := os.ReadFile(ruta)
+	tiene := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		tiene[strings.TrimSpace(l)] = true
+	}
+	texto := string(b)
+	if texto != "" && !strings.HasSuffix(texto, "\n") {
+		texto += "\n"
+	}
+	cambio := false
+	for _, p := range ignoradosLoom {
+		if !tiene[p] {
+			texto += p + "\n"
+			cambio = true
+		}
+	}
+	if !cambio {
+		return nil
+	}
+	return os.WriteFile(ruta, []byte(texto), 0o644)
 }
