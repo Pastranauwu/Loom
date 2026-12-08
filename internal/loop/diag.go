@@ -75,9 +75,13 @@ func infraPermanente(msg string) bool {
 }
 
 // infraCuota reconoce un límite de cuota del proveedor (429): pasa solo,
-// pero tarda minutos, no segundos.
+// pero tarda minutos, no segundos. Cada proveedor lo escribe a su modo:
+// "rate-limited" (opencode), RESOURCE_EXHAUSTED (Gemini), throttling
+// (Bedrock), overloaded (529 de Anthropic).
 func infraCuota(msg string) bool {
-	return contieneAlguno(msg, "too many requests", "rate limit", "rate_limit", "ratelimit", "usage limit")
+	return contieneAlguno(msg, "too many requests", "rate limit", "rate_limit", "ratelimit", "rate-limit",
+		"usage limit", "resource_exhausted", "resource exhausted", "quota exceeded", "throttl", "overloaded",
+		"status 429", "code 429", "error 429", "http 429", "(429)", "429 too many")
 }
 
 func contieneAlguno(msg string, subs ...string) bool {

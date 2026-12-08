@@ -104,7 +104,9 @@ func exigeDocker(pedido string) bool {
 // verifica sin modelo y lo deja como tarea `lista`; cada módulo stub
 // pasa a ser una tarea de relleno que depende de él. run lo integra por
 // sembrarVerdesPrevias como cualquier verde de una corrida anterior.
-func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
+// cambios son los requerimientos nuevos o cambiados: decide si el
+// arquitecto económico alcanza (arquitectos).
+func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) error {
 	cfg, err := config.Load(root)
 	if err != nil {
 		return err
@@ -156,7 +158,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	// suite: su salida cambia por tiempos y tiraría un plan ya pagado
 	clave := esqueleto.Prompt(pd, pctx)
 
-	modelo, respaldo := arquitectos(cfg, previo != "")
+	modelo, respaldo := arquitectos(cfg, previo != "", cambios)
 	ex = ejecutorPara(ex, modelo)
 	timeout := timeoutArquitecto
 	if t := time.Duration(cfg.TimeoutAgente) * time.Second; t > timeout {
@@ -545,10 +547,16 @@ func sinPruebasDeTarea(alcance []string) []string {
 // un plano incremental es seguir lo que ARCHITECTURE.md ya decidió. Quien
 // juzga si alcanzó es la verificación sin modelo, no un clasificador.
 // Un proyecto nuevo siempre va con el planificador: ahí se decide todo.
-func arquitectos(cfg config.Config, hayArquitectura bool) (modelo, respaldo string) {
+// Un cambio grande (cambiosGrandes o más requerimientos nuevos o
+// cambiados) también: es casi rediseñar, y el medio agotaba correcciones.
+// cambiosGrandes requerimientos nuevos o cambiados devuelven el
+// esqueleto al modelo pesado aunque haya arquitectura previa.
+const cambiosGrandes = 4
+
+func arquitectos(cfg config.Config, hayArquitectura bool, cambios int) (modelo, respaldo string) {
 	pesado := config.ModeloRol(cfg, "planificador")
 	medio := cfg.ModeloPeso("media")
-	if !cfg.ArquitectoEconomico || !hayArquitectura || medio == "" || medio == pesado {
+	if !cfg.ArquitectoEconomico || !hayArquitectura || cambios >= cambiosGrandes || medio == "" || medio == pesado {
 		return pesado, ""
 	}
 	return medio, pesado

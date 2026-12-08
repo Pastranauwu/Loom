@@ -4,6 +4,11 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.4 (8 dic 2026)
+- **Verde con stubs vivos es rojo (`stubsPendientes`):** un archivo del alcance que todavía lanza `loom: sin implementar` tumba el intento aunque `listo_cuando` pase; antes una prueba débil dejaba en verde una interfaz con stubs que tumbaban la app al integrar.
+- **Límite de cuota en más formas (`infraCuota`):** rate-limited, RESOURCE_EXHAUSTED, throttling, overloaded y variantes de 429 esperan 1, 5 y 15 min sin gastar intento.
+- **Arquitecto pesado en cambios grandes (`cambiosGrandes`):** con 4 o más requerimientos nuevos o cambiados el esqueleto va al planificador aunque haya `ARCHITECTURE.md`; los cambios chicos siguen en el modelo medio.
+
 ## v2.13.3 (8 dic 2026)
 - **`listo_cuando` mal escrito se detecta (`task.ComandoRoto`):** un error de uso de grep, sed o sh (p. ej. patrón que empieza con `-` sin `-e`) ya no pasa la esclusa como "falla hoy", y en el bucle detiene la tarea sin reintentar ni escalar.
 - **F5 cambia el CLI del chat dentro de `loom ide`:** elige con el número; reinicia el panel del chat.

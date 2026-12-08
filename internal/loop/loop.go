@@ -574,6 +574,10 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 					uno := 1
 					code = &uno
 					salida = "done_when passed without this task's test: " + f + " does not exist. Write it with the contract cases; the command's other tests already passed before your change."
+				} else if s := stubsPendientes(o.Room.Path, o.Task.TocarSolo); len(s) > 0 {
+					uno := 1
+					code = &uno
+					salida = "done_when passed, but these files in your scope still throw \"" + esqueleto.Marca + "\": " + strings.Join(s, ", ") + ". Implement every stub; the app crashes on them once integrated."
 				} else if h := estrictoDe(o, base); h != "" {
 					uno := 1
 					code = &uno
