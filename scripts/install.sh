@@ -68,13 +68,10 @@ if [ ! -f "$HOME/.loom/language" ] && (exec < /dev/tty) 2>/dev/null; then
   mkdir -p "$HOME/.loom" && echo "$idioma" > "$HOME/.loom/language"
 fi
 
-# navegador para capturas y flujos: agent-browser (opcional, ligero)
-if ! command -v agent-browser >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 && [ -z "${LOOM_SIN_NAVEGADOR:-}" ]; then
-  echo "instalando agent-browser para las capturas (LOOM_SIN_NAVEGADOR=1 lo salta)"
-  npm i -g agent-browser >/dev/null 2>&1 || echo "no se pudo instalar agent-browser · corre: npm i -g agent-browser"
-fi
-if command -v agent-browser >/dev/null 2>&1 && ! ls "$HOME"/.agent-browser/browsers/chrome-*/chrome >/dev/null 2>&1; then
-  agent-browser install >/dev/null 2>&1 || echo "no se pudo bajar el navegador · corre: agent-browser install"
+# navegador para capturas: solo el motor headless de Playwright (sin interfaz)
+if command -v npx >/dev/null 2>&1 && [ -z "${LOOM_SIN_NAVEGADOR:-}" ] && ! ls "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrome-*/chrome-headless-shell >/dev/null 2>&1; then
+  echo "instalando chrome-headless-shell para las capturas (LOOM_SIN_NAVEGADOR=1 lo salta)"
+  npx --yes playwright install chromium-headless-shell >/dev/null 2>&1 || echo "no se pudo instalar · corre: npx playwright install chromium-headless-shell"
 fi
 
 echo

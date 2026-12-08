@@ -121,7 +121,7 @@ func runDoctor() error {
 
 	// navegador: opcional, solo para capturas y revisión visual
 	if nav := capturas.Navegador(); nav == "" {
-		checks = append(checks, chequeoDoctor{"navegador", false, "sin navegador headless · corre agent-browser install o npx playwright install chromium-headless-shell"})
+		checks = append(checks, chequeoDoctor{"navegador", false, "sin navegador headless · corre npx playwright install chromium-headless-shell"})
 	} else {
 		checks = append(checks, chequeoDoctor{"navegador", true, nav})
 	}

@@ -4,6 +4,10 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.1 (8 dic 2026)
+- **Capturas de escritorio más baratas:** se toman a escala 0.75 (`escala`): la página se acomoda a 1280 px y la imagen sale de 960x600, ~45% menos tokens por foto sin cambiar el diseño.
+- **Sin agent-browser:** capturas y script de flujos usan solo chrome-headless-shell de Playwright (el motor, sin interfaz); `install.sh` lo baja con `npx playwright install chromium-headless-shell`.
+
 ## v2.13.0 (8 dic 2026)
 - **agent-browser para capturas y flujos:** `Navegador` usa el Chrome que baja `agent-browser install`, `Instalar` lo prefiere a Playwright, el arquitecto escribe el script de flujos con agent-browser si está, `doctor` muestra el navegador y `install.sh` instala agent-browser si hay npm (`LOOM_SIN_NAVEGADOR=1` lo salta)
 - **`loom ide` sin Claude Code:** si `claude` no está, el chat del conductor arranca con opencode (agente `loom-techlead`, permisos por herramienta) o codex, ambos con el MCP de loom y el mismo prompt de rol.

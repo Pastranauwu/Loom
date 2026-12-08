@@ -167,6 +167,16 @@ var Tamanios = []struct {
 	Ancho, Alto int
 }{{"celular", 390, 844}, {"escritorio", 1280, 800}}
 
+// escala achica la foto de escritorio sin cambiar su diseño: la página se
+// acomoda a 1280 px pero la imagen sale de 960x600. El modelo paga por
+// píxel (~ancho*alto/750 tokens), así cuesta ~45% menos.
+func escala(ancho int) float64 {
+	if ancho >= 1024 {
+		return 0.75
+	}
+	return 1
+}
+
 // Espera es cuánto se le da a la app para responder: puede incluir un
 // build de producción.
 var Espera = 3 * time.Minute
@@ -179,8 +189,6 @@ func Navegador() string {
 	for _, patron := range []string{
 		filepath.Join(casa, ".cache", "ms-playwright", "chromium_headless_shell-*", "chrome-*", "chrome-headless-shell"),
 		filepath.Join(casa, "Library", "Caches", "ms-playwright", "chromium_headless_shell-*", "chrome-*", "chrome-headless-shell"),
-		// el Chrome que baja agent-browser install
-		filepath.Join(casa, ".agent-browser", "browsers", "chrome-*", "chrome"),
 	} {
 		if m, _ := filepath.Glob(patron); len(m) > 0 {
 			return m[len(m)-1]
@@ -194,20 +202,9 @@ func Navegador() string {
 	return ""
 }
 
-// Instalar trae un navegador headless una vez por máquina: con
-// agent-browser si está (su Chrome sirve a las capturas y al script de
-// flujos), si no chrome-headless-shell con Playwright. Sin ninguno ni
-// node no hay forma.
+// Instalar trae chrome-headless-shell con Playwright una vez por
+// máquina. Sin node no hay forma.
 func Instalar(ctx context.Context) error {
-	if _, err := exec.LookPath("agent-browser"); err == nil {
-		out, err := exec.CommandContext(ctx, "agent-browser", "install").CombinedOutput()
-		if err == nil && Navegador() != "" {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf(idioma.T("no se pudo instalar chrome-headless-shell · %s"), ultimas(string(out)))
-		}
-	}
 	if _, err := exec.LookPath("npx"); err != nil {
 		return errors.New(idioma.T("sin navegador para capturas y sin npx para instalar uno · instala chromium o node"))
 	}
@@ -240,7 +237,7 @@ func SinNavegadorDelScript(err error) bool {
 		return false
 	}
 	s := err.Error()
-	for _, m := range []string{"Executable doesn't exist", "Could not find Chrome", "Could not find Chromium", "Failed to launch the browser process", "playwright install", "agent-browser install", "agent-browser: command not found", "agent-browser: not found"} {
+	for _, m := range []string{"Executable doesn't exist", "Could not find Chrome", "Could not find Chromium", "Failed to launch the browser process", "playwright install"} {
 		if strings.Contains(s, m) {
 			return true
 		}
@@ -268,7 +265,7 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 	}
 	nav := Navegador()
 	if nav == "" {
-		return nil, nil, errors.New(idioma.T("sin navegador headless · corre agent-browser install o npx playwright install chromium-headless-shell"))
+		return nil, nil, errors.New(idioma.T("sin navegador headless · corre npx playwright install chromium-headless-shell"))
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return nil, nil, err
@@ -405,6 +402,7 @@ func capturar(ctx context.Context, nav, url, foto string, ancho, alto int) error
 		"--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
 		"--user-data-dir=" + perfil,
 		fmt.Sprintf("--window-size=%d,%d", ancho, alto),
+		fmt.Sprintf("--force-device-scale-factor=%g", escala(ancho)),
 		"--virtual-time-budget=6000",
 		"--screenshot=" + foto, url,
 	}
