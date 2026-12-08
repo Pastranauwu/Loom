@@ -241,6 +241,7 @@ func crearIDE(root, exe, s string) error {
 	// la activa se ilumina sin cruces compartidos con sus vecinas. Debajo,
 	// el fondo pinta la cabecera y la base. Sin ellos, mosaico
 	if err := crearCajas(root, s, claude, panel); err == nil {
+		_ = tmux("set-option", "-t", s, "@loom-cli", cliChat())
 		_ = tmux("set-option", "-t", s, "mouse", "on")
 		estiloIDE(s, root, exe)
 		return nil
@@ -274,6 +275,7 @@ func crearIDE(root, exe, s string) error {
 	}
 	_ = separar(sepVertical, "-hbf", "-t", s, "-l", "1")
 	_ = separar(sepVertical, "-hf", "-t", s, "-l", "1")
+	_ = tmux("set-option", "-t", s, "@loom-cli", cliChat())
 	_ = tmux("set-option", "-t", s, "mouse", "on")
 	estiloIDE(s, root, exe)
 	return nil
@@ -303,10 +305,13 @@ func crearCajas(root, s, claude string, panel func(string) string) error {
 // paneles y los atajos de loom ide; no tiene uso fuera de él.
 func newPanelCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:    "panel <nav|usage|fondo|cabecera|barra|ajustar|ayuda>",
+		Use:    "panel <nav|usage|fondo|cabecera|barra|ajustar|ayuda|chat>",
 		Hidden: true,
 		Args:   cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if args[0] == "chat" {
+				return elegirChat()
+			}
 			if args[0] == "ayuda" {
 				fmt.Print(ayudaIDE())
 				// sin modo crudo la terminal espera un enter
@@ -389,9 +394,9 @@ func newPanelCmd() *cobra.Command {
 // tituloClaude es el título que el CLI del chat le pone a su panel (lo
 // que hace ahora); su nombre si no se puede leer.
 func tituloClaude() string {
-	nombre := map[string]string{"claude": "Claude Code", "opencode": "opencode", "codex": "codex"}[cliChat()]
 	pane := os.Getenv("TMUX_PANE")
 	o, err := exec.Command("tmux", "display-message", "-p", "-t", pane, "#{session_name}").Output()
+	nombre := map[string]string{"claude": "Claude Code", "opencode": "opencode", "codex": "codex"}[cliSesion(strings.TrimSpace(string(o)))]
 	if err != nil || pane == "" {
 		return nombre
 	}
@@ -432,6 +437,7 @@ func ayudaIDE() string {
 		{"F2", idioma.T("agranda o devuelve el panel activo")},
 		{"F3", idioma.T("tablero completo de tareas")},
 		{"F4", idioma.T("cambia el tema de colores")},
+		{"F5", idioma.T("cambia el CLI del chat")},
 		{"ctrl+b ←→", idioma.T("pasa de un panel a otro (o con el mouse)")},
 		{"tab", idioma.T("en el panel derecho: tareas, mapa o git")},
 		{"j/k enter", idioma.T("recorre las tareas y abre su detalle")},
@@ -445,4 +451,64 @@ func ayudaIDE() string {
 	}
 	b.WriteString("\n  " + idioma.T("cualquier tecla cierra"))
 	return b.String()
+}
+
+// cliSesion es el CLI que corre el chat de la sesión (@loom-cli, lo
+// cambia F5); sin la opción, el de siempre.
+func cliSesion(s string) string {
+	if o, err := exec.Command("tmux", "show-option", "-qv", "-t", s, "@loom-cli").Output(); err == nil {
+		if c := strings.TrimSpace(string(o)); c != "" {
+			return c
+		}
+	}
+	return cliChat()
+}
+
+// elegirChat corre en el popup de F5: lista los CLIs instalados y
+// reinicia el panel del chat con el elegido. La conversación se pierde:
+// por eso pide la tecla y no rota a ciegas.
+func elegirChat() error {
+	root, err := projectRoot()
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	s := sesionIDE(root)
+	actual := cliSesion(s)
+	var hay []string
+	for _, c := range []string{"claude", "opencode", "codex"} {
+		if _, err := exec.LookPath(c); err == nil {
+			hay = append(hay, c)
+		}
+	}
+	for i, c := range hay {
+		marca := ""
+		if c == actual {
+			marca = idioma.T(" (actual)")
+		}
+		fmt.Printf("  %d  %s%s\r\n", i+1, c, marca)
+	}
+	fmt.Print("\r\n  " + idioma.T("el chat se reinicia y pierde la conversación · esc sale") + "\r\n")
+	if st, err := term.MakeRaw(os.Stdin.Fd()); err == nil {
+		defer func() { _ = term.Restore(os.Stdin.Fd(), st) }()
+	}
+	b := make([]byte, 1)
+	if _, err := os.Stdin.Read(b); err != nil {
+		return nil
+	}
+	i := int(b[0] - '1')
+	if i < 0 || i >= len(hay) || hay[i] == actual {
+		return nil
+	}
+	p := leerPaneles(s).claude
+	if p == "" {
+		return errors.New(idioma.T("no encuentro el panel del chat · cierra la sesión y abre loom ide --cli ") + hay[i])
+	}
+	if err := tmux("respawn-pane", "-k", "-t", p, "-c", root, chatTechLead(hay[i], root, exe)); err != nil {
+		return err
+	}
+	return tmux("set-option", "-t", s, "@loom-cli", hay[i])
 }

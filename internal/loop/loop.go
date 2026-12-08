@@ -690,6 +690,18 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			return Outcome{Verde: false, Intentos: intento, UltimoError: motivo, Pregunta: motivo}, nil
 		}
 
+		// listo_cuando mal escrito (grep con patrón que empieza con "-"):
+		// el agente no puede tocar el contrato, reintentar solo gasta
+		if code != nil && *code != 0 {
+			if l := task.ComandoRoto(salida); l != "" {
+				if err := s.Append(a); err != nil {
+					return Outcome{}, err
+				}
+				motivo := fmt.Sprintf(idioma.T("listo_cuando mal escrito · %s · corrige el comando en %s y reintenta"), l, o.Task.ID)
+				return Outcome{Intentos: intento, UltimoError: l, Pregunta: motivo, NoEscalar: true}, nil
+			}
+		}
+
 		// tests verdes no implican contrato cumplido: el revisor juzga
 		// el diff contra la tarea y puede vetar. Si pide cambios, el
 		// intento queda rojo y su veredicto va al prompt siguiente.

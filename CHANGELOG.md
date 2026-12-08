@@ -4,6 +4,12 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.3 (8 dic 2026)
+- **`listo_cuando` mal escrito se detecta (`task.ComandoRoto`):** un error de uso de grep, sed o sh (p. ej. patrón que empieza con `-` sin `-e`) ya no pasa la esclusa como "falla hoy", y en el bucle detiene la tarea sin reintentar ni escalar.
+- **F5 cambia el CLI del chat dentro de `loom ide`:** elige con el número; reinicia el panel del chat.
+- **chore, docs, refactor, build, ci y style con color propio en GIT.**
+- **Avance del planificador sin desbordes:** el título se parte al ancho y quedan 3 pasos de una línea.
+
 ## v2.13.2 (8 dic 2026)
 - **Detalle de tarea legible:** el "porque" sale en frases cortas, una por línea (el planificador y el arquitecto ahora las piden así), y `listo_cuando` se lee como "pasa TestX en ./pkg" con el comando real debajo, sin el prefijo de `verificar`.
 - **Avance mientras planea:** el planificador, el arquitecto y demás esperas dejan su avance en `.loom/avance.log` y el panel de tareas de `loom ide` lo muestra.

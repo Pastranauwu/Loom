@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -148,4 +149,16 @@ func Argv(ctx context.Context, dir string, red bool, name string, args ...string
 	}
 	c.Dir = dir
 	return c
+}
+
+// comandoRotoRE reconoce el error de uso de una herramienta del shell
+// (grep, sed, sh…) en la salida: el comando está mal escrito y ningún
+// cambio de código lo pone verde. Solo líneas con el prefijo de la
+// herramienta, para no confundirlo con una prueba que espera ese texto.
+var comandoRotoRE = regexp.MustCompile(`(?im)^(?:sh|bash|dash|zsh|grep|egrep|fgrep|sed|awk|gawk|find|xargs|cut|sort|head|tail|test|\[)(?:: [^:\n]*)*: .*(?:unrecognized option|invalid option|illegal option|unknown option|syntax error|opción no reconocida|opción inválida|opción incorrecta|error sintáctico).*$`)
+
+// ComandoRoto devuelve la línea que delata un comando de verificación mal
+// escrito (p. ej. un patrón de grep que empieza con "-" sin -e), o "".
+func ComandoRoto(salida string) string {
+	return strings.TrimSpace(comandoRotoRE.FindString(salida))
 }

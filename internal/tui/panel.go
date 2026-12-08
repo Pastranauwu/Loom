@@ -72,7 +72,8 @@ func (m panelModel) pedirGit() tea.Cmd {
 var reConvencional = regexp.MustCompile(`^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert|wip)(\(([^)]*)\))?(!)?: (.*)$`)
 
 // tipoGit pinta el tipo con ancho fijo y color por peso: feat en el acento,
-// fix en alerta, perf y test en espera, wip apagado, el resto en tinta. Sin tipo, un punto.
+// fix en alerta, perf y test en espera, wip apagado, mantenimiento en la mezcla de
+// alerta y espera, revert en tinta. Sin tipo, un punto.
 func tipoGit(asunto string) string {
 	m := reConvencional.FindStringSubmatch(asunto)
 	if m == nil {
@@ -88,6 +89,10 @@ func tipoGit(asunto string) string {
 		color = espera
 	case "wip":
 		color = apagado
+	case "chore", "docs", "refactor", "build", "ci", "style":
+		// el tema trae tres colores y los usan feat, fix y test: mantenimiento
+		// va en la mezcla de alerta y espera para no confundirse con ellos
+		color = lipgloss.Color(mezclar(rgb(temaActual.Alerta), rgb(temaActual.Espera), 0.5))
 	}
 	s := lipgloss.NewStyle().Foreground(color).Bold(m[1] == "feat" || m[1] == "fix").Render(fmt.Sprintf("%-9s", m[1]))
 	if m[4] != "" {
@@ -333,11 +338,18 @@ func (m panelModel) View() string {
 
 // listaTareas draws the tasks grouped by state; the window follows the cursor.
 func (m panelModel) listaTareas(alto int) ([]string, int) {
+	// el título se parte al ancho y cada paso cabe en una línea: los
+	// largos desbordaban la caja
 	var avance []string
-	for i, l := range leerAvance(m.root, 8) {
+	w := max(m.ancho, 20)
+	for i, l := range leerAvance(m.root, 3) {
 		if i == 0 {
-			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(l))
+			t := lipgloss.NewStyle().Foreground(espera).Bold(true).Width(w).Render(l)
+			avance = append(avance, strings.Split(t, "\n")...)
 			continue
+		}
+		if r := []rune("  " + l); len(r) > w {
+			l = string(r[2:w-1]) + "…"
 		}
 		avance = append(avance, estiloApagado.Render("  "+l))
 	}

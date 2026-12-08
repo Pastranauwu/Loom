@@ -150,6 +150,7 @@ func estiloIDE(s, root, exe string) {
 		{"F2", "resize-pane -Z"},
 		{"F3", popup("90%", "90%", idioma.T("tablero · q sale"), "cd "+comillas(root)+" && "+comillas(exe)+" board --still")},
 		{"F4", popup("40", "22", idioma.T("tema · esc sale"), "cd "+comillas(root)+" && "+comillas(exe)+" theme")},
+		{"F5", popup("60", "9", idioma.T("chat · elige con el número"), "cd "+comillas(root)+" && "+comillas(exe)+" panel chat")},
 		{"F12", "detach-client"},
 	} {
 		_ = tmux("bind-key", "-n", b[0], "if-shell", "-F", enLoom, b[1], "send-keys "+b[0])
