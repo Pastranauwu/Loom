@@ -338,20 +338,23 @@ func (m panelModel) View() string {
 
 // listaTareas draws the tasks grouped by state; the window follows the cursor.
 func (m panelModel) listaTareas(alto int) ([]string, int) {
-	// el título se parte al ancho y cada paso cabe en una línea: los
-	// largos desbordaban la caja
+	// todo en una línea al ancho: los largos desbordaban la caja. Un
+	// error es la causa de que se pare: va en rojo y con dos líneas
 	var avance []string
 	w := max(m.ancho, 20)
 	for i, l := range leerAvance(m.root, 3) {
-		if i == 0 {
-			t := lipgloss.NewStyle().Foreground(espera).Bold(true).Width(w).Render(l)
-			avance = append(avance, strings.Split(t, "\n")...)
-			continue
+		switch {
+		case i == 0:
+			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(cortar(l, w)))
+		case strings.Contains(l, "error ·"):
+			r := []rune("  " + l)
+			avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(string(r[:min(len(r), w)])))
+			if len(r) > w {
+				avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(cortar("  "+string(r[w:]), w)))
+			}
+		default:
+			avance = append(avance, estiloApagado.Render(cortar("  "+l, w)))
 		}
-		if r := []rune("  " + l); len(r) > w {
-			l = string(r[2:w-1]) + "…"
-		}
-		avance = append(avance, estiloApagado.Render("  "+l))
 	}
 	if len(avance) > 0 {
 		avance = append(avance, "")
@@ -389,4 +392,12 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 	}
 	desde, hasta := ventana(lineaSel, len(ls), max(alto-len(avance), 1))
 	return append(avance, pintar(ls[desde:hasta], max(m.ancho, 20))...), 0
+}
+
+// cortar deja s en w columnas con "…" si sobra.
+func cortar(s string, w int) string {
+	if r := []rune(s); len(r) > w {
+		return string(r[:w-1]) + "…"
+	}
+	return s
 }

@@ -4,6 +4,11 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- **Un 429 del arquitecto ya no se lee como sesión muerta (`rechazoProveedor`):** cuota o tope de gasto llegan con cero turnos; antes se relanzaba el prompt entero y se pagaba el mismo rechazo.
+- **Dos corridas ya no se pisan la marca (`marcarCorrida`, `pidsDe`):** `corrida.pid` guarda un pid por línea; antes la segunda corrida borraba la de la primera, la siguiente tomaba sus tareas `en_curso` por interrumpidas y dos agentes trabajaban el mismo cuarto. `loom stop` para todas.
+- **El ruido que frena la entrega se ve en el intento (`ship.Estricto`):** comentario narrativo, código comentado, prints de depuración y marcas humanas son rojo en el intento verde y en el esqueleto, no solo en `ship`; recortar un comentario costaba una tarea pagada.
+- **Panel de avance compacto:** título y pasos en una línea al ancho, el error en rojo con dos líneas; títulos del arquitecto cortos (`arquitecto · corrige 1/2 · <modelo sin proveedor>`).
+
 ## v2.13.8 (9 dic 2026)
 
 - **Contratos como recursos MCP (`mcp.Recursos`, `recursosLoom`):** `loom mcp` sirve cada tarea como `loom://task/T-00N` (contrato + estado). `resources/list` y `resources/read`; tras una llamada que agrega o quita tareas avisa con `notifications/resources/list_changed`. Sin `subscribe`: lo que cambia una corrida en segundo plano se ve al releer.

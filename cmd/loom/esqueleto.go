@@ -216,9 +216,11 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	sesionPedida := false // el aviso de capturas sin sesión ya se mandó una vez
 	jsonPrevio := ""      // el JSON de la vuelta anterior, por si la corrección dice "unchanged"
 	for vuelta := 0; ; vuelta++ {
-		titulo := fmt.Sprintf("el arquitecto escribe el esqueleto · %s · %s", id, modelo)
+		// corto: el panel de `loom ide` mide ~45 columnas
+		corto := modelo[strings.LastIndex(modelo, "/")+1:]
+		titulo := fmt.Sprintf("arquitecto · esqueleto %s · %s", id, corto)
 		if vuelta > 0 {
-			titulo = fmt.Sprintf("el arquitecto corrige el esqueleto (%d/%d) · %s", correcciones, correccionesEsqueleto, modelo)
+			titulo = fmt.Sprintf("arquitecto · corrige %d/%d · %s", correcciones, correccionesEsqueleto, corto)
 		}
 		var texto string
 		if vuelta == 0 && guardada != "" {
@@ -248,8 +250,10 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 				guardarLogEsqueleto(root, id, vuelta, req.Prompt, out)
 				reg.Registrar(ex.Name(), tokensDe(out.Tokens).Gasto())
 				// la sesión ya no existe (se borró ~/.claude, cambió el
-				// cuarto): cero turnos. Se corrige como antes, de cero
-				if req.Sesion != "" && out.Tokens.Turns == 0 && !errors.Is(err, executor.ErrTope) {
+				// cuarto): cero turnos. Se corrige como antes, de cero.
+				// Un 429 también llega con cero turnos y relanzar el
+				// prompt entero solo repite el rechazo
+				if req.Sesion != "" && out.Tokens.Turns == 0 && !errors.Is(err, executor.ErrTope) && !rechazoProveedor(err) {
 					avance("la sesión del arquitecto ya no existe · corrige desde cero")
 					req.Sesion, req.Prompt = "", prompt
 					out, err = ex.Run(ctx, req)
@@ -672,4 +676,9 @@ func tocaUI(bs []plan.Borrador) bool {
 		}
 	}
 	return false
+}
+
+// rechazoProveedor: cuota, tope de gasto o sin saldo. No es sesión muerta.
+func rechazoProveedor(err error) bool {
+	return err != nil && (executor.SinSaldo(err.Error()) || strings.Contains(err.Error(), "429"))
 }

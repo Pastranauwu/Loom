@@ -24,3 +24,12 @@ func TestEstrictoListaCadaHallazgoYExentaMigraciones(t *testing.T) {
 		t.Errorf("hallazgos:\n%s", h)
 	}
 }
+
+func TestEstrictoSumaElRuidoQueFrenaPeroNoElContrato(t *testing.T) {
+	if h := Estricto(diffDe("x.go", "// uno", "// dos", "// tres", "func f() {}"), task.Task{}); !strings.Contains(h, "comentario narrativo") {
+		t.Errorf("comentario largo sin marcar:\n%s", h)
+	}
+	if h := Estricto(diffDe("x.go", "// Idea: suma", "func f() {}"), task.Task{}); h != "" {
+		t.Errorf("contrato del esqueleto marcado:\n%s", h)
+	}
+}

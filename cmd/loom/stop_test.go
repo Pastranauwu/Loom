@@ -3,9 +3,11 @@ package main
 import (
 	"github.com/Pastranauwu/loom/internal/config"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func TestMarcarCorridaAnidada(t *testing.T) {
@@ -91,5 +93,34 @@ func TestOtraCorridaViva(t *testing.T) {
 	escribirPid(1 << 22) // por encima del pid máximo por defecto: no existe
 	if otraCorridaViva(root) {
 		t.Error("un pid muerto no es una corrida viva")
+	}
+}
+
+// Un segundo run pisaba el pid del primero, se creía solo y retomaba
+// sus tareas en_curso: dos agentes en el mismo cuarto.
+func TestSegundaCorridaNoPisaALaPrimera(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(corridaPath(root)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	otra := exec.Command("sleep", "30")
+	otra.Args[0] = "loom-otra" // esLoom mira la línea de comando
+	if err := otra.Start(); err != nil {
+		t.Skip("sin sleep: ", err)
+	}
+	defer otra.Process.Kill()
+	if err := os.WriteFile(corridaPath(root), []byte(strconv.Itoa(otra.Process.Pid)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 100 && !esLoom(otra.Process.Pid); i++ {
+		time.Sleep(10 * time.Millisecond) // la línea de comando tarda en aparecer
+	}
+	soltar := marcarCorrida(root)
+	if !otraCorridaViva(root) {
+		t.Fatal("la marca de esta corrida borró a la otra")
+	}
+	soltar()
+	if pids := pidsDe(corridaPath(root)); len(pids) != 1 || pids[0] != otra.Process.Pid {
+		t.Fatalf("al soltar quedó %v, quiero solo la otra", pids)
 	}
 }
