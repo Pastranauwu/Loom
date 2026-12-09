@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1213,6 +1214,13 @@ func medioPorDefecto(ex executor.Executor) string {
 // su cuarto y su trabajo parcial — el modelo barato es el default, y
 // subir de escalón no cuesta tokens extra más allá del intento repetido.
 func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.Executor, modelo, base, constitucion string, presupuesto *budget.Contador, ventanasReg *ventanas.Registro, t task.Task) runResult {
+	// pendientes se calcula al arrancar: otra corrida pudo tomar la tarea
+	// después. Sin este reclamo dos agentes compartían cuarto y log.
+	soltar, duena := reclamarTarea(root, t.ID)
+	if soltar == nil {
+		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: estadoOtraCorrida, Motivo: fmt.Sprintf("%s %d", idioma.T("la corre otra corrida · pid"), duena)}
+	}
+	defer soltar()
 	// ¿el cuarto ya existía? Ensure lo recrea si la carpeta o el worktree
 	// desaparecieron, y entonces la sesión guardada apunta a un directorio
 	// que ya no está: reanudarla fallaría. Solo se retoma cuando el cuarto
@@ -1471,6 +1479,38 @@ func relevo(cfg config.Config, ex executor.Executor) string {
 // pendiente: no es un fallo suyo.
 const estadoSinSaldo = "sin_saldo"
 
+// estadoOtraCorrida marca una tarea que otro proceso de loom ya estaba
+// corriendo: no se toca su estado ni su cuarto.
+const estadoOtraCorrida = "otra_corrida"
+
+// reclamarTarea toma la tarea para este proceso con un archivo creado en
+// exclusiva (runs/<id>/corriendo.pid). Si otro loom vivo la tiene,
+// devuelve nil y su pid. Un reclamo de un proceso muerto se hereda.
+func reclamarTarea(root, id string) (soltar func(), duena int) {
+	dir := filepath.Join(loop.RunsDir(root), id)
+	if os.MkdirAll(dir, 0o755) != nil {
+		return func() {}, 0 // sin carpeta no hay reclamo: degrada en abierto
+	}
+	marca := filepath.Join(dir, "corriendo.pid")
+	pid := os.Getpid()
+	for i := 0; i < 2; i++ {
+		f, err := os.OpenFile(marca, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err == nil {
+			_, _ = f.WriteString(strconv.Itoa(pid))
+			_ = f.Close()
+			return func() { _ = os.Remove(marca) }, 0
+		}
+		if !os.IsExist(err) {
+			return func() {}, 0
+		}
+		if p := pidsDe(marca); len(p) > 0 && p[0] != pid && esLoom(p[0]) {
+			return nil, p[0]
+		}
+		_ = os.Remove(marca)
+	}
+	return func() {}, 0
+}
+
 func motivoSinSaldo(cli, detalle string) string {
 	return fmt.Sprintf("%s sin saldo (%s) · recarga la cuenta o cambia modelos: en .loom/config.yml · loom up retoma donde quedó", cli, strings.TrimSpace(detalle))
 }
@@ -1551,6 +1591,8 @@ func emitirResultados(results []runResult) error {
 			out.Line("✓ %s  %s  · %s%s%s", r.ID, r.Titulo, idioma.T("verde en "), intentos, extra)
 		case "detenida":
 			out.Line("⏸ %s  %s  · %s", r.ID, r.Titulo, r.Motivo)
+		case estadoOtraCorrida:
+			out.Line("· %s  %s  · %s", r.ID, r.Titulo, r.Motivo)
 		case "rechazada":
 			out.Line("✗ %s  %s  · %s", r.ID, r.Titulo, r.Motivo)
 		}

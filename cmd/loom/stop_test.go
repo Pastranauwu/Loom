@@ -124,3 +124,39 @@ func TestSegundaCorridaNoPisaALaPrimera(t *testing.T) {
 		t.Fatalf("al soltar quedó %v, quiero solo la otra", pids)
 	}
 }
+
+// Dos corridas con la misma tarea pendiente la lanzaban las dos: mismo
+// cuarto, mismo "intento 1" y el doble de tokens.
+func TestReclamoDeTareaEsDeUnaSolaCorrida(t *testing.T) {
+	root := t.TempDir()
+	soltar, _ := reclamarTarea(root, "T-001")
+	if soltar == nil {
+		t.Fatal("sin dueño la tarea debe poder reclamarse")
+	}
+	marca := filepath.Join(root, ".loom", "runs", "T-001", "corriendo.pid")
+	otra := exec.Command("sleep", "30")
+	otra.Args[0] = "loom-otra"
+	if err := otra.Start(); err != nil {
+		t.Skip("sin sleep: ", err)
+	}
+	defer otra.Process.Kill()
+	for i := 0; i < 100 && !esLoom(otra.Process.Pid); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := os.WriteFile(marca, []byte(strconv.Itoa(otra.Process.Pid)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if s, duena := reclamarTarea(root, "T-001"); s != nil || duena != otra.Process.Pid {
+		t.Fatalf("otra corrida viva la tiene: quiero nil y su pid, dio %v", duena)
+	}
+	_ = otra.Process.Kill()
+	_ = otra.Wait()
+	s, _ := reclamarTarea(root, "T-001")
+	if s == nil {
+		t.Fatal("el reclamo de un proceso muerto se hereda")
+	}
+	s()
+	if _, err := os.Stat(marca); !os.IsNotExist(err) {
+		t.Error("al soltar la marca debe desaparecer")
+	}
+}

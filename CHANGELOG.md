@@ -4,6 +4,9 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.9 (9 dic 2026)
+
+- **Una tarea la corre una sola corrida (`reclamarTarea`, `runs/<id>/corriendo.pid`):** cada corrida arma su lista de pendientes al arrancar; si otra tomaba una de ellas entretanto, las dos lanzaban agente en el mismo cuarto y una pisaba el log de la otra. Ahora `correrUno` la reclama en exclusiva antes de tocar el cuarto y, si otro loom vivo la tiene, la salta sin tocar su estado.
 - **Un 429 del arquitecto ya no se lee como sesión muerta (`rechazoProveedor`):** cuota o tope de gasto llegan con cero turnos; antes se relanzaba el prompt entero y se pagaba el mismo rechazo.
 - **Dos corridas ya no se pisan la marca (`marcarCorrida`, `pidsDe`):** `corrida.pid` guarda un pid por línea; antes la segunda corrida borraba la de la primera, la siguiente tomaba sus tareas `en_curso` por interrumpidas y dos agentes trabajaban el mismo cuarto. `loom stop` para todas.
 - **El ruido que frena la entrega se ve en el intento (`ship.Estricto`):** comentario narrativo, código comentado, prints de depuración y marcas humanas son rojo en el intento verde y en el esqueleto, no solo en `ship`; recortar un comentario costaba una tarea pagada.

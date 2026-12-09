@@ -21,6 +21,7 @@
 - **Las banderas en inglés son las canónicas (`--agents`, `--review`, `--merge`, `--background`, `--retry`, `--all`); el español sigue vivo por `aliasBanderas` (`SetGlobalNormalizationFunc` en `root.go`):** `Changed("agents")` se pregunta por el nombre canónico y `sinFondo` quita las dos formas del argv del hijo.
 
 ## Corrida (`run.go`, `preparar.go`)
+- **`correrUno` reclama la tarea antes de tocar el cuarto (`reclamarTarea`, `runs/<id>/corriendo.pid` con `O_EXCL`):** `pendientes` se calcula al arrancar y otra corrida pudo tomarla. Si otro loom vivo la tiene sale `estadoOtraCorrida` sin `state.Save`.
 - **`modelos:` puede mezclar CLIs (`ejecutorPara`):** id con proveedor → opencode; `claude-*`/`opus`/`sonnet`/`haiku` → claude; `gpt-*`/`codex-*` → codex, sin importar `cli:`.
 - **Cada modelo se valida contra el CLI que lo corre y solo se reemplaza el inválido (`revisarModelos`).**
 - **Solo `topePagados` (3, o `agentes_pagados:`) tareas de pago corren a la vez sin `--agentes`:** los `…-free` no cuentan y van primero. Todas las pagadas gastan la misma ventana de 5 h.

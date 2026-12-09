@@ -35,7 +35,7 @@ var textos = map[string]string{
 	"· nuevo en loom · corre loom tutorial para un recorrido guiado": "· new to loom · run loom tutorial for a guided tour",
 	// run view
 	"CORRIDA": "RUN", "pendiente": "pending", "pendientes": "pending", "verdes": "green",
-	"verde en ": "green in ", "sin saldo · queda pendiente": "out of credit · stays pending",
+	"verde en ": "green in ", "la corre otra corrida · pid": "another run has it · pid", "sin saldo · queda pendiente": "out of credit · stays pending",
 	"detenida": "stopped", "intento %d": "attempt %d", "1 intento": "1 attempt", " intentos": " attempts",
 	"ATASCO · ": "STUCK · ", " sin señal": " no signal",
 	// attempt phases
