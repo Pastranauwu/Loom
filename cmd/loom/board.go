@@ -96,6 +96,9 @@ func runBoard(quieto bool) error {
 				row.Detalle = fmt.Sprintf("interrumpida · sin señal hace %s · loom run --retry", l.Silencio().Round(time.Second))
 			}
 		}
+		if (s.Estado == state.EnCurso || s.Estado == state.Pendiente) && retoqueVisual(t) {
+			row.Detalle = strings.TrimSuffix(idioma.T("retoque visual")+" · "+row.Detalle, " · ")
+		}
 		if s.Estado == state.Lista && s.Aviso != "" {
 			row.Detalle = "⚠ " + s.Aviso
 		}

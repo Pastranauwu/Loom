@@ -100,7 +100,14 @@ func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, out
 	if r.pantallas.EsTerminal() {
 		// texto: barato, se ve todo; una pantalla igual a la inicial dice
 		// que la tecla no hizo nada, y eso el revisor lo debe ver
-		return r.juzgar(ctx, dir, tomarCapturas(ctx, dir, r.pantallas, puerto, outDir), pide)
+		fotos := tomarCapturas(ctx, dir, r.pantallas, puerto, outDir)
+		if terminalCiega(fotos) {
+			// juzgar una pantalla vacía o la misma en cada ruta reabría la
+			// tarea por algo que el agente no puede arreglar: falla el arranque
+			out.Line(idioma.T("· las capturas de terminal salieron en blanco o iguales en cada ruta · sin revisión visual · ajusta screens_terminal, screens_seed o screens_routes"))
+			return true, "", loop.Tokens{}
+		}
+		return r.juzgar(ctx, dir, fotos, pide)
 	}
 	todas, repetidas := capturas.SinRepetir(tomarCapturas(ctx, dir, r.pantallas, puerto, outDir))
 	if len(repetidas) > 0 {
@@ -122,6 +129,42 @@ func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, out
 		pide += "\nThese screens could not be captured (they showed another screen, likely a login redirect); do not ask for them: " + strings.Join(repetidas, ", ")
 	}
 	return r.juzgar(ctx, dir, fotos, pide)
+}
+
+// terminalCiega dice si las capturas de texto no muestran nada que
+// juzgar: todas en blanco, o con rutas, todas iguales dentro de cada
+// tamaño (ninguna tecla llegó a otra pantalla).
+func terminalCiega(fotos []string) bool {
+	if len(fotos) == 0 {
+		return false
+	}
+	porTamanio := map[string]map[string]bool{}
+	blancas := 0
+	for _, f := range fotos {
+		b, _ := os.ReadFile(f)
+		texto := strings.TrimSpace(string(b))
+		if texto == "" {
+			blancas++
+		}
+		base := filepath.Base(f)
+		tam := base[strings.LastIndex(base, "-")+1:]
+		if porTamanio[tam] == nil {
+			porTamanio[tam] = map[string]bool{}
+		}
+		porTamanio[tam][texto] = true
+	}
+	if blancas == len(fotos) {
+		return true
+	}
+	if len(fotos) <= len(porTamanio) {
+		return false // sin rutas: solo la inicial, que puede bastar
+	}
+	for _, distintas := range porTamanio {
+		if len(distintas) > 1 {
+			return false
+		}
+	}
+	return true
 }
 
 // soloLogin dice si lo único que quedó tras quitar repetidas es una
@@ -161,7 +204,13 @@ func (r *revisorVisual) juzgar(ctx context.Context, dir string, fotos []string, 
 	if err != nil {
 		return true, "", tk
 	}
-	cumple, cambios, ok := parseVisual(res.Text)
+	cumple, cambios, ciego, ok := parseVisual(res.Text)
+	if ciego {
+		// la captura no llegó a lo pedido: pedir código por eso metía
+		// cambios a ciegas en la tarea reabierta
+		out.Line(idioma.T("· las capturas no muestran lo pedido · sin revisión visual · %s"), strings.Join(cambios, " · "))
+		return true, "", tk
+	}
 	if !ok || cumple {
 		return true, "", tk
 	}
@@ -188,6 +237,8 @@ Judge ONLY what shows in the screenshots, not the code:
 - Does anything look broken or unfinished? Overlapping or clipped text, unstyled controls, unreadable contrast, misaligned spacing.
 - Does it look generic: a template or framework default with flat hierarchy, no focal point and uniform spacing? If the task draws or redesigns screens, that counts as not done: say what would give each screen a point of view.
 Do not ask for anything outside this task or for minor taste changes.
+If the captures do not show the part of the app the task is about (a blank screen, only an empty state, another screen, keys that never reached it), the capture setup failed, not the code: do not ask for code changes. Answer instead:
+{"complies": true, "unverifiable": true, "changes": ["what the capture setup must do to reach it (sample data, keys, arguments)"]}
 
 Answer at the end with only this JSON:
 {"complies": true, "changes": []}
@@ -214,6 +265,8 @@ Judge ONLY what shows in the captures, not the code:
 - Does it fit the terminal size? Text cut at the edge, wrapped lines, borders that do not close, columns out of line, content missing at 80x24 count as broken.
 - Is there a clear hierarchy (title, focus, content) and are the available keys visible somewhere?
 Do not ask for anything outside this task or for minor taste changes.
+If the captures do not show the part of the app the task is about (a blank screen, only an empty state, another screen, keys that never reached it), the capture setup failed, not the code: do not ask for code changes. Answer instead:
+{"complies": true, "unverifiable": true, "changes": ["what the capture setup must do to reach it (sample data, keys, arguments)"]}
 
 Answer at the end with only this JSON:
 {"complies": true, "changes": []}
@@ -224,29 +277,35 @@ or, if it does not comply, with concrete changes (which element, what it looks l
 	return b.String()
 }
 
-// parseVisual reads the last JSON with "complies" (or "cumple") from the response.
-func parseVisual(texto string) (cumple bool, cambios []string, ok bool) {
+// parseVisual reads the last JSON with "complies" (or "cumple") from the
+// response. ciego: the reviewer could not see what was asked.
+func parseVisual(texto string) (cumple bool, cambios []string, ciego, ok bool) {
 	i := max(strings.LastIndex(texto, `"complies"`), strings.LastIndex(texto, `"cumple"`))
 	if i < 0 {
-		return false, nil, false
+		return false, nil, false, false
 	}
 	j := strings.LastIndex(texto[:i], "{")
 	if j < 0 {
-		return false, nil, false
+		return false, nil, false, false
 	}
 	var crudo json.RawMessage
 	if err := json.NewDecoder(strings.NewReader(texto[j:])).Decode(&crudo); err != nil {
-		return false, nil, false
+		return false, nil, false, false
 	}
 	var v struct {
 		Cumple  bool     `json:"cumple"`
 		Cambios []string `json:"cambios"`
+		Ciego   bool     `json:"unverifiable"`
 	}
 	if json.Unmarshal(idioma.NormalizarClaves(crudo, map[string]string{"complies": "cumple", "changes": "cambios"}), &v) != nil {
-		return false, nil, false
+		return false, nil, false, false
 	}
-	return v.Cumple, v.Cambios, true
+	return v.Cumple, v.Cambios, v.Ciego, true
 }
+
+// retoqueVisual dice si la tarea fue reabierta por la revisión visual:
+// sin esto el tablero y ship la mostraban como una tarea más sin correr.
+func retoqueVisual(t task.Task) bool { return strings.Contains(t.Notas, marcaVisual) }
 
 // marcaVisual abre la nota que la revisión visual final deja en el
 // contrato de la tarea de diseño: con ella no se reabre otra vez.

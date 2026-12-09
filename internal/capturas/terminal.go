@@ -87,14 +87,16 @@ func CapturarTerminal(ctx context.Context, dir string, p Pantallas, env []string
 }
 
 // quieta espera a que la pantalla deje de cambiar (dos lecturas iguales
-// tras al menos un segundo, diez como mucho) y la devuelve.
+// tras al menos un segundo, diez como mucho) y la devuelve. Una pantalla
+// en blanco no cuenta como quieta: la app que tarda en pintar daba dos
+// lecturas vacías iguales y se fotografiaba la nada.
 func quieta(ctx context.Context, tmux func(...string) (string, error), s string) string {
 	var antes string
 	inicio := time.Now()
 	for {
 		time.Sleep(300 * time.Millisecond)
 		ahora, _ := tmux("capture-pane", "-p", "-t", s)
-		if (ahora == antes && time.Since(inicio) > time.Second) || time.Since(inicio) > 10*time.Second || ctx.Err() != nil {
+		if (ahora == antes && strings.TrimSpace(ahora) != "" && time.Since(inicio) > time.Second) || time.Since(inicio) > 10*time.Second || ctx.Err() != nil {
 			return ahora
 		}
 		antes = ahora

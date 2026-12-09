@@ -4,6 +4,13 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.11 (9 dic 2026)
+
+- **La revisión visual ciega ya no reabre tareas:** capturas de terminal en blanco o iguales en cada ruta (`terminalCiega`) se avisan y aprueban; si el revisor no ve lo pedido responde `unverifiable` y pide ajustes de captura, no de código. Antes reabría la tarea de diseño y el agente cambiaba código a ciegas.
+- **`quieta` no fotografía una pantalla vacía:** la TUI que tarda en pintar daba dos lecturas en blanco iguales y se capturaba la nada.
+- **El arquitecto de una TUI declara datos y rutas que lleguen a lo nuevo:** sin datos, las capturas solo mostraban el estado vacío.
+- **El retoque visual se ve (`retoqueVisual`):** el tablero marca "retoque visual" en la tarea reabierta y `ship` lo nombra en "sin correr".
+
 ## v2.13.10 (9 dic 2026)
 
 - **`tests_pasaron` ya no queda en null con todo verde (`ParseTestCounts`):** pytest, jest y vitest omiten "failed" cuando es cero y la regex exigía los dos; también cuenta `go test -v` (`--- PASS:` / `--- FAIL:` de primer nivel). `go test` sin `-v` sigue en null: no imprime cuántas pruebas corrió.

@@ -154,6 +154,10 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		case state.Detenida:
 			detenidas = append(detenidas, t.ID)
 		case state.Pendiente, state.EnCurso:
+			if retoqueVisual(t) {
+				pendientes = append(pendientes, t.ID+" ("+idioma.T("retoque visual")+")")
+				continue
+			}
 			pendientes = append(pendientes, t.ID)
 		}
 	}

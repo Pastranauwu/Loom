@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,11 +10,11 @@ import (
 )
 
 func TestParseVisual(t *testing.T) {
-	cumple, cambios, ok := parseVisual("Miré las capturas.\n```json\n{\"cumple\": false, \"cambios\": [\"el fondo es plano\"]}\n```")
+	cumple, cambios, _, ok := parseVisual("Miré las capturas.\n```json\n{\"cumple\": false, \"cambios\": [\"el fondo es plano\"]}\n```")
 	if !ok || cumple || len(cambios) != 1 {
 		t.Fatalf("%v %v %v", cumple, cambios, ok)
 	}
-	if _, _, ok := parseVisual("no pude abrir las imágenes"); ok {
+	if _, _, _, ok := parseVisual("no pude abrir las imágenes"); ok {
 		t.Error("sin JSON no hay veredicto")
 	}
 }
@@ -70,5 +72,39 @@ func TestSoloLoginSaltaLaRevisionVisual(t *testing.T) {
 	}
 	if soloLogin(login, nil) {
 		t.Error("sin repetidas no hay señal de redirección")
+	}
+}
+
+func TestTerminalCiega(t *testing.T) {
+	dir := t.TempDir()
+	escribir := func(nombre, texto string) string {
+		f := filepath.Join(dir, nombre)
+		if err := os.WriteFile(f, []byte(texto), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	blancas := []string{escribir("00-inicio-80x24.txt", "  \n"), escribir("00-inicio-120x40.txt", "")}
+	if !terminalCiega(blancas) {
+		t.Error("todo en blanco debe ser ciega")
+	}
+	soloInicio := []string{escribir("00-inicio-80x24.txt", "vacío"), escribir("00-inicio-120x40.txt", "vacío ancho")}
+	if terminalCiega(soloInicio) {
+		t.Error("solo la inicial, con texto, se juzga")
+	}
+	iguales := append(soloInicio, escribir("01-Tab-80x24.txt", "vacío"), escribir("01-Tab-120x40.txt", "vacío ancho"))
+	if !terminalCiega(iguales) {
+		t.Error("rutas iguales a la inicial en cada tamaño deben ser ciega")
+	}
+	distinta := append(soloInicio, escribir("01-Tab-80x24.txt", "otra"), escribir("01-Tab-120x40.txt", "vacío ancho"))
+	if terminalCiega(distinta) {
+		t.Error("una ruta que llegó a otra pantalla se juzga")
+	}
+}
+
+func TestParseVisualCiego(t *testing.T) {
+	cumple, cambios, ciego, ok := parseVisual(`{"complies": true, "unverifiable": true, "changes": ["cargar datos"]}`)
+	if !ok || !cumple || !ciego || len(cambios) != 1 {
+		t.Fatalf("cumple=%v ciego=%v ok=%v cambios=%v", cumple, ciego, ok, cambios)
 	}
 }
