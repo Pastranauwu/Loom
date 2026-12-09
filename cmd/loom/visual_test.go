@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -106,5 +107,19 @@ func TestParseVisualCiego(t *testing.T) {
 	cumple, cambios, ciego, ok := parseVisual(`{"complies": true, "unverifiable": true, "changes": ["cargar datos"]}`)
 	if !ok || !cumple || !ciego || len(cambios) != 1 {
 		t.Fatalf("cumple=%v ciego=%v ok=%v cambios=%v", cumple, ciego, ok, cambios)
+	}
+}
+
+func TestGastoVisualSuma(t *testing.T) {
+	dir := t.TempDir()
+	anotarGastoVisual(dir, loop.Tokens{Entrada: 10, Salida: 2, CostoUSD: 0.01})
+	anotarGastoVisual(dir, loop.Tokens{})
+	anotarGastoVisual(dir, loop.Tokens{Entrada: 5, CostoUSD: 0.02})
+	g, ok := gastoVisual(filepath.Join(dir, "gasto.jsonl"))
+	if !ok || g.Intentos != 2 || g.Entrada != 15 || g.Salida != 2 || g.CostoUSD < 0.029 {
+		t.Fatalf("gasto %+v", g)
+	}
+	if _, ok := gastoVisual(filepath.Join(dir, "no")); ok {
+		t.Fatal("sin archivo no hay fila")
 	}
 }
