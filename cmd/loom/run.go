@@ -1416,6 +1416,10 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "detenida", Motivo: err.Error(), Tokens: tokens}
 	}
 
+	// La vida entera de la tarea (escalado, reanudar, reparar), como el historial.
+	if as, _ := loop.ReadAttempts(root, t.ID); len(as) > outcome.Intentos {
+		outcome.Intentos = len(as)
+	}
 	if outcome.Verde {
 		_ = state.Save(root, state.State{ID: t.ID, Estado: state.Lista, Intentos: outcome.Intentos, Rama: r.Rama, Puerto: r.Puerto, Commit: r.Commit, Sesion: outcome.Sesion, UltimoTurno: outcome.UltimoTurno})
 		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "lista", Intentos: outcome.Intentos, Tokens: tokens}

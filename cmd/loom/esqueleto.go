@@ -299,7 +299,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 			// sin script, la revisión visual solo ve cada ruta recién
 			// abierta: en una corrida real, el formulario que se cambiaba solo aparece
 			// después de elegir una foto, y nadie lo vio nunca
-			if p, _ := cfg.Pantallas.Completar(res.Pantallas); !p.Vacia() && p.Script == "" && tocaUI(res.Tareas) {
+			if p, _ := cfg.Pantallas.Completar(res.Pantallas); !p.Vacia() && !p.EsTerminal() && p.Script == "" && tocaUI(res.Tareas) {
 				problemas = append(problemas, "hay tareas de interfaz y falta \"pantallas.script\": escribe un script que recorra con un navegador los flujos que cambian (p. ej. elegir una foto y ver el formulario) y guarde un PNG por paso en $CAPTURAS; sin él la revisión visual no ve esas pantallas")
 			}
 			// las rutas cayeron en el login: sin sesión en el script nadie
@@ -634,7 +634,7 @@ func tomarCapturas(ctx context.Context, dir string, p capturas.Pantallas, puerto
 	if p.Vacia() {
 		return nil
 	}
-	if capturas.Navegador() == "" {
+	if !p.EsTerminal() && capturas.Navegador() == "" {
 		out.Line(idioma.T("· instalando chrome-headless-shell para las capturas (una vez por máquina)"))
 		if err := capturas.Instalar(ctx); err != nil {
 			out.Line(idioma.T("· sin capturas · %s"), err)

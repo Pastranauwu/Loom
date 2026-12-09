@@ -107,7 +107,11 @@ func Prompt(p Pedido, c plan.Contexto) string {
 		b.WriteString("\n" + Documento + " already exists. Evolve it: add what is new, adjust what changes and do not rewrite what already works. Tasks are only for what is new or changes.\n")
 	}
 	if len(p.Capturas) > 0 {
-		b.WriteString("\nHOW IT LOOKS TODAY (phone-size screenshots taken moments ago, of this same repository with the current code: they are not stale. Open them with your file-reading tool before planning)\n")
+		if strings.HasSuffix(p.Capturas[0], ".txt") {
+			b.WriteString("\nHOW IT LOOKS TODAY (text captures of the terminal UI taken moments ago, of this same repository with the current code: they are not stale. Read them before planning)\n")
+		} else {
+			b.WriteString("\nHOW IT LOOKS TODAY (phone-size screenshots taken moments ago, of this same repository with the current code: they are not stale. Open them with your file-reading tool before planning)\n")
+		}
 		for _, c := range p.Capturas {
 			b.WriteString("- " + c + "\n")
 		}
@@ -170,7 +174,7 @@ ANSWER AT THE END WITH ONLY THIS JSON
   "integration": "command that runs the end-to-end test (the final task writes it)",
   "tests": "command that runs the WHOLE project suite (all folders and languages)",
   "architecture": "summary of 5 to 15 lines; the full text lives in ` + Documento + `",
-  "screens": {"start": "command that serves the whole app on port $PORT, with a build if needed (omit the whole field if there is no web interface)", "url": "http://localhost:$PORT", "routes": ["/", "each main screen, with its route as opened in the browser"], "seed": "command that loads sample data with the app running on $PORT, so screenshots do not show only empty states (optional); if the app has a login it also creates the user $SCREENS_USER with password $SCREENS_PASSWORD", "script": "command that drives a browser through flows that have no route (picking a photo, filling a form, generating a result) and saves one PNG per step in $CAPTURAS; receives $BASE_URL, $SCREENS_USER and $SCREENS_PASSWORD. If the app has a login, it logs in first with that user and captures the screens behind it. Write it yourself with Playwright (chromium-headless-shell). It is MANDATORY if any task changes the interface", "sample": "route of ONE page you write in the skeleton if there is a web interface: the component sheet with the visual identity (palette, typography, buttons, fields, a card, a table, alerts, an empty state) and below it a basic layout (header, navigation, content) using all of it. The visual review looks at it first instead of every screen"},
+  "screens": {"start": "command that serves the whole app on port $PORT, with a build if needed (omit the whole field if there is no web interface)", "url": "http://localhost:$PORT", "routes": ["/", "each main screen, with its route as opened in the browser"], "seed": "command that loads sample data with the app running on $PORT, so screenshots do not show only empty states (optional); if the app has a login it also creates the user $SCREENS_USER with password $SCREENS_PASSWORD", "script": "command that drives a browser through flows that have no route (picking a photo, filling a form, generating a result) and saves one PNG per step in $CAPTURAS; receives $BASE_URL, $SCREENS_USER and $SCREENS_PASSWORD. If the app has a login, it logs in first with that user and captures the screens behind it. Write it yourself with Playwright (chromium-headless-shell). It is MANDATORY if any task changes the interface", "sample": "route of ONE page you write in the skeleton if there is a web interface: the component sheet with the visual identity (palette, typography, buttons, fields, a card, a table, alerts, an empty state) and below it a basic layout (header, navigation, content) using all of it. The visual review looks at it first instead of every screen", "terminal": "ONLY if the interface is a terminal UI (TUI) instead of web: the command that runs it; then omit start, url, seed's port, script and sample, and each of routes is a space-separated tmux key sequence from a fresh start that reaches one main screen (\"Tab\", \"j j Enter\"); the start screen is always captured, as text at 80x24 and 120x40"},
   "tasks": [
     {
       "title": "short lowercase phrase",

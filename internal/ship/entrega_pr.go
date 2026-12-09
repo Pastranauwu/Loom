@@ -947,8 +947,18 @@ func seccionCapturas(fotos []string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n## Capturas (celular)\n\n")
+	if strings.HasSuffix(fotos[0], ".txt") {
+		b.WriteString("\n## Capturas (terminal)\n\n")
+	} else {
+		b.WriteString("\n## Capturas (celular)\n\n")
+	}
 	for _, f := range fotos {
+		if strings.HasSuffix(f, ".txt") { // interfaz de terminal: el texto va en el PR
+			if txt, err := os.ReadFile(f); err == nil {
+				fmt.Fprintf(&b, "%s\n```\n%s\n```\n", filepath.Base(f), strings.TrimRight(string(txt), "\n"))
+			}
+			continue
+		}
 		fmt.Fprintf(&b, "![%s](capturas/%s)\n", filepath.Base(f), filepath.Base(f))
 	}
 	return b.String()

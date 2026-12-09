@@ -49,7 +49,8 @@ func revisorVisualPara(root string, cfg config.Config, ex executor.Executor) *re
 	}
 	// un modelo sin visión rechaza con "no puedo ver imágenes" y quema un
 	// intento: se busca otro peso que sí vea, o se apaga con aviso
-	if !veImagenes(modelo, ex.Name()) {
+	// una TUI se captura en texto: cualquier modelo la lee
+	if !cfg.Pantallas.EsTerminal() && !veImagenes(modelo, ex.Name()) {
 		otro := ""
 		for _, peso := range []string{"media", "pesada", "liviana"} {
 			if m := cfg.ModeloPeso(peso); m != "" && veImagenes(m, ex.Name()) {
@@ -96,6 +97,11 @@ func veImagenes(modelo, cli string) bool {
 // revisar levanta la app de dir en puerto, la captura en outDir y la
 // juzga contra pide.
 func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, outDir, pide string) (bool, string, loop.Tokens) {
+	if r.pantallas.EsTerminal() {
+		// texto: barato, se ve todo; una pantalla igual a la inicial dice
+		// que la tecla no hizo nada, y eso el revisor lo debe ver
+		return r.juzgar(ctx, dir, tomarCapturas(ctx, dir, r.pantallas, puerto, outDir), pide)
+	}
 	todas, repetidas := capturas.SinRepetir(tomarCapturas(ctx, dir, r.pantallas, puerto, outDir))
 	if len(repetidas) > 0 {
 		out.Line(idioma.T("· %d capturas iguales a otra pantalla (¿redirige al login?) · fuera de la revisión · captura con sesión en screens_script"), len(repetidas))
@@ -163,6 +169,9 @@ func (r *revisorVisual) juzgar(ctx context.Context, dir string, fotos []string, 
 }
 
 func promptVisual(pide string, fotos []string) string {
+	if strings.HasSuffix(fotos[0], ".txt") {
+		return promptTerminal(pide, fotos)
+	}
 	var b strings.Builder
 	b.WriteString("You are loom's VISUAL REVIEWER. Open these screenshots of the app (phone and desktop) with your file-reading tool, all of them in ONE turn. They are from now, of the current code:\n")
 	for _, f := range fotos {
@@ -183,6 +192,32 @@ Do not ask for anything outside this task or for minor taste changes.
 Answer at the end with only this JSON:
 {"complies": true, "changes": []}
 or, if it does not comply, with concrete visual changes (which element, what it looks like today, how it should look):
+{"complies": false, "changes": ["..."]}
+`)
+	b.WriteString(idioma.Instruccion())
+	return b.String()
+}
+
+// promptTerminal pone en línea las capturas de texto de una TUI: cada
+// una es la pantalla entera tras las teclas de su nombre.
+func promptTerminal(pide string, fotos []string) string {
+	var b strings.Builder
+	b.WriteString("You are loom's VISUAL REVIEWER for a terminal interface (TUI). Below are plain-text captures of the app running in tmux, from now, of the current code. Each file name says the keys sent from a fresh start (00-inicio = no keys) and the terminal size; colors are not shown.\n")
+	for _, f := range fotos {
+		t, _ := os.ReadFile(f)
+		fmt.Fprintf(&b, "\n%s\n```\n%s```\n", filepath.Base(f), strings.TrimRight(string(t), "\n")+"\n")
+	}
+	fmt.Fprintf(&b, "\nWhat was asked:\n%s\n", pide)
+	b.WriteString(`
+Judge ONLY what shows in the captures, not the code:
+- Is what the task asks for visible? A screen identical to 00-inicio after keys means the keys did nothing.
+- Does it fit the terminal size? Text cut at the edge, wrapped lines, borders that do not close, columns out of line, content missing at 80x24 count as broken.
+- Is there a clear hierarchy (title, focus, content) and are the available keys visible somewhere?
+Do not ask for anything outside this task or for minor taste changes.
+
+Answer at the end with only this JSON:
+{"complies": true, "changes": []}
+or, if it does not comply, with concrete changes (which element, what it looks like today, how it should look):
 {"complies": false, "changes": ["..."]}
 `)
 	b.WriteString(idioma.Instruccion())
@@ -227,7 +262,8 @@ const marcaVisual = "VISUAL REVIEW. "
 func visualFinal(ctx context.Context, root string, cfg config.Config, ex executor.Executor, aprobadas []task.Task, conIntegra bool, instalar func() error, gastar func(executor.Executor, loop.Tokens), reparar func(task.Task) runResult) *runResult {
 	var uis []task.Task
 	for _, t := range aprobadas {
-		if st, _ := state.Get(root, t.ID); st.Estado == state.Lista && skills.TocaUI(t.TocarSolo) {
+		tui := cfg.Pantallas.EsTerminal() && (skills.TocaTUI(filepath.Join(room.Dir(root), "_integra"), t.TocarSolo) || skills.TocaTUI(root, t.TocarSolo))
+		if st, _ := state.Get(root, t.ID); st.Estado == state.Lista && (skills.TocaUI(t.TocarSolo) || tui) {
 			uis = append(uis, t)
 		}
 	}

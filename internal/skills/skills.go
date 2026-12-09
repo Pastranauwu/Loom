@@ -241,6 +241,49 @@ func TocaUI(tocarSolo []string) bool {
 	return false
 }
 
+// marcasTUI delatan un archivo que dibuja una interfaz de terminal: las
+// librerías de TUI más usadas de cada lenguaje.
+var marcasTUI = []string{
+	"charmbracelet/bubbletea", "charmbracelet/lipgloss", "rivo/tview", "gizak/termui",
+	"from textual", "import textual", "import curses", "import urwid", "prompt_toolkit",
+	"ratatui", "cursive::", "from 'ink'", "from \"ink\"", "require('blessed')", "from 'blessed'",
+}
+
+// TocaTUI reporta si algún archivo de tocar_solo (bajo dir, con globs y
+// carpetas) importa una librería de TUI. Por contenido: la extensión de
+// un .go o un .py no dice si dibuja.
+func TocaTUI(dir string, tocarSolo []string) bool {
+	vistos := 0
+	for _, p := range tocarSolo {
+		ms, _ := filepath.Glob(filepath.Join(dir, p))
+		for _, m := range ms {
+			hallado := false
+			_ = filepath.WalkDir(m, func(f string, d os.DirEntry, err error) error {
+				if err != nil || hallado || vistos > 500 {
+					return filepath.SkipAll
+				}
+				if d.IsDir() {
+					return nil
+				}
+				vistos++
+				if b, err := os.ReadFile(f); err == nil && len(b) < 1<<20 {
+					for _, mk := range marcasTUI {
+						if strings.Contains(string(b), mk) {
+							hallado = true
+							return filepath.SkipAll
+						}
+					}
+				}
+				return nil
+			})
+			if hallado {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // UISkillName es la skill de diseño que recibe toda tarea que toca
 // interfaz (TocaUI), la declare el contrato o no.
 func UISkillName() string { return "impeccable" }

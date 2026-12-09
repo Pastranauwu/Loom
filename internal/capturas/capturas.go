@@ -53,6 +53,10 @@ type Pantallas struct {
 	// sin que nadie los declare. Credenciales de desarrollo, nunca reales.
 	Usuario string `json:"usuario,omitempty"`
 	Clave   string `json:"clave,omitempty"`
+	// Terminal corre una interfaz de terminal (TUI) en lugar de una web:
+	// cada ruta es una secuencia de teclas de tmux ("Tab", "j j Enter") y
+	// se captura en texto (CapturarTerminal). Levantar y URL sobran.
+	Terminal string `json:"terminal,omitempty"`
 }
 
 // Cuenta por defecto de las capturas: example.com está reservado y pasa
@@ -149,6 +153,7 @@ func (p Pantallas) Completar(o Pantallas) (Pantallas, bool) {
 	llenar(&p.Muestra, o.Muestra)
 	llenar(&p.Usuario, o.Usuario)
 	llenar(&p.Clave, o.Clave)
+	llenar(&p.Terminal, o.Terminal)
 	if len(p.Rutas) == 0 && len(o.Rutas) > 0 {
 		p.Rutas, cambio = o.Rutas, true
 	}
@@ -156,8 +161,14 @@ func (p Pantallas) Completar(o Pantallas) (Pantallas, bool) {
 }
 
 func (p Pantallas) Vacia() bool {
+	if p.EsTerminal() {
+		return false
+	}
 	return strings.TrimSpace(p.Levantar) == "" || strings.TrimSpace(p.URL) == "" || len(p.Rutas) == 0
 }
+
+// EsTerminal dice si la interfaz es de terminal: se captura en texto.
+func (p Pantallas) EsTerminal() bool { return strings.TrimSpace(p.Terminal) != "" }
 
 // Tamanios son las pantallas en que se captura cada ruta: un celular
 // (iPhone 14/15) y un escritorio. Una interfaz mobile-first también se
@@ -262,6 +273,14 @@ func ProbarFlujos(ctx context.Context, dir string, p Pantallas, puerto int, env 
 func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []string, outDir string, rutas bool) ([]string, error, error) {
 	if p.Vacia() {
 		return nil, nil, errors.New(idioma.T("sin pantallas declaradas"))
+	}
+	if p.EsTerminal() {
+		// sin script de flujos que probar: las teclas son las rutas
+		if !rutas {
+			return nil, nil, nil
+		}
+		fotos, err := CapturarTerminal(ctx, dir, p, env, outDir)
+		return fotos, nil, err
 	}
 	nav := Navegador()
 	if nav == "" {
