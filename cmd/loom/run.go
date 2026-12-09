@@ -453,6 +453,26 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 	return results
 }
 
+// marcarAviso deja en ámbar las tareas listas de ids (probables
+// responsables de que el conjunto falle) y limpia la marca de las demás
+// aprobadas: la suite que vuelve a pasar la borra.
+func marcarAviso(root string, aprobadas []task.Task, ids []string, fallo string) {
+	for _, t := range aprobadas {
+		st, err := state.Get(root, t.ID)
+		if err != nil || st.Estado != state.Lista {
+			continue
+		}
+		aviso := ""
+		if slices.Contains(ids, t.ID) {
+			aviso = idioma.T("el conjunto falla · ") + fallo + " · loom reparar " + t.ID
+		}
+		if st.Aviso != aviso {
+			st.Aviso = aviso
+			_ = state.Save(root, st)
+		}
+	}
+}
+
 // suiteDeOla corre la suite completa sobre lo integrado al cerrar una
 // oleada y avisa de los fallos que la base no tenía, con la probable
 // responsable: fresca, y antes de que otras tareas se apoyen en ella.
@@ -476,6 +496,7 @@ func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas [
 	f := ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout)
 	state.Etapa(root, "_integra", "suite_ola", inicioSuite)
 	if f == nil {
+		marcarAviso(root, aprobadas, nil, "")
 		return nil
 	}
 	cuales := strings.Join(f.Nombres, ", ")
@@ -492,6 +513,7 @@ func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas [
 		out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s"), cuales)
 		if ids := responsables(aprobadas, f.Pruebas); len(ids) > 0 {
 			out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
+			marcarAviso(root, aprobadas, ids, cuales)
 		}
 		return nil
 	}

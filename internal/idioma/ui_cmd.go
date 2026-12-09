@@ -226,6 +226,7 @@ var comandos = map[string]string{
 	"· el conjunto sigue fallando tras reparar %s · queda para loom reparar o la entrega":                               "· the set still fails after repairing %s · left for loom repair or the delivery",
 	"✓ el conjunto pasa tras reparar %s":                                                                                "✓ the set passes after repairing %s",
 	"⚠ cada tarea pasó sola pero el conjunto falla · %s":                                                                "⚠ each task passed alone but the set fails · %s",
+	"el conjunto falla · ":                                                                                              "the set fails · ",
 	"entrega frenada · %s":                                                                                              "delivery stopped · %s",
 	"· no se pudo registrar la entrega · %s · el próximo ship puede volver a incluir estas tareas":                      "· could not record the delivery · %s · the next ship may include these tasks again",
 	"integrado · %d tareas en %s · %s":                                                                                  "integrated · %d tasks in %s · %s",

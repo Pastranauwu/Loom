@@ -4,6 +4,9 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.5 (8 dic 2026)
+- **Ámbar para la probable responsable (`marcarAviso`, `state.Aviso`):** si la suite del conjunto falla y no hay una sola responsable que reparar sola, las tareas señaladas quedan listas pero en ámbar en el tablero (TUI, `loom board`, MCP) con el fallo y `loom reparar <id>`; antes se veían verdes. La suite verde o volver a correrla quita la marca.
+
 ## v2.13.4 (8 dic 2026)
 - **Verde con stubs vivos es rojo (`stubsPendientes`):** un archivo del alcance que todavía lanza `loom: sin implementar` tumba el intento aunque `listo_cuando` pase; antes una prueba débil dejaba en verde una interfaz con stubs que tumbaban la app al integrar.
 - **Límite de cuota en más formas (`infraCuota`):** rate-limited, RESOURCE_EXHAUSTED, throttling, overloaded y variantes de 429 esperan 1, 5 y 15 min sin gastar intento.

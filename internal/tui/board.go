@@ -35,6 +35,9 @@ type Fila struct {
 	// Atascada marca que la fase actual lleva más de standup.UmbralAtasco
 	// sin moverse. No la mata: solo avisa.
 	Atascada bool
+	// Ambar marca una tarea lista que la suite del conjunto señala como
+	// probable responsable de un fallo (state.Aviso).
+	Ambar bool
 }
 
 // Tablero lee las tareas y sus estados del disco, con el árbol de
@@ -70,6 +73,8 @@ func Tablero(root string) ([]Fila, error) {
 			// que el humano tiene que ver al volver.
 			f.Atascada = true
 			f.Detalle = idioma.T("INTERRUMPIDA · sin señal hace ") + reloj(l.Silencio()) + idioma.T(" · run --reintentar")
+		} else if s.Estado == state.Lista && s.Aviso != "" {
+			f.Ambar, f.Detalle = true, s.Aviso
 		}
 		filas = append(filas, f)
 	}
@@ -180,6 +185,9 @@ func lineasPresupuesto(root string) []string {
 // vez recursó también se ve anidada.
 func filaConHijos(f Fila, profundidad int, sel string) []lineaSticker {
 	marca, color := "  ", rgbTinta
+	if f.Ambar {
+		color = rgbEspera
+	}
 	if f.ID == sel {
 		marca, color = "> ", rgbPresion
 	}
@@ -202,6 +210,8 @@ func filaConHijos(f Fila, profundidad int, sel string) []lineaSticker {
 		c := rgbApagado
 		if f.Atascada {
 			c = rgbAlerta
+		} else if f.Ambar {
+			c = rgbEspera
 		}
 		ls = append(ls, lineaSticker{texto: "    " + sangria + f.Detalle, color: c})
 	}
