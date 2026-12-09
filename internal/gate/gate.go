@@ -218,7 +218,7 @@ func checkFallaHoy(ctx context.Context, root, listoCuando string, timeout time.D
 
 	cmd := task.Shell(ctx, root, listoCuando, red)
 
-	err := cmd.Run()
+	out, err := cmd.CombinedOutput()
 	if ctx.Err() == context.DeadlineExceeded {
 		return Check{"falla hoy", false, fmt.Sprintf(idioma.T("listo_cuando tardó más de %s · acota el comando"), timeout)}
 	}
@@ -235,6 +235,11 @@ func checkFallaHoy(ctx context.Context, root, listoCuando string, timeout time.D
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
+		// rojo por un comando mal escrito no es rojo de la tarea: ningún
+		// agente lo arregla y cada intento se quemaba contra él
+		if l := task.ComandoRoto(string(out)); l != "" {
+			return Check{"falla hoy", false, fmt.Sprintf(idioma.T("listo_cuando mal escrito · %s · corrige el comando"), l)}
+		}
 		return Check{"falla hoy", true, ""}
 	}
 	return Check{"falla hoy", false, fmt.Sprintf(idioma.T("no se pudo ejecutar listo_cuando: %v"), err)}

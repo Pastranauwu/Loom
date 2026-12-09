@@ -69,23 +69,30 @@ func (m panelModel) pedirGit() tea.Cmd {
 }
 
 // reConvencional separa tipo, alcance, ruptura y asunto de un Conventional Commit.
-var reConvencional = regexp.MustCompile(`^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\(([^)]*)\))?(!)?: (.*)$`)
+var reConvencional = regexp.MustCompile(`^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert|wip)(\(([^)]*)\))?(!)?: (.*)$`)
 
 // tipoGit pinta el tipo con ancho fijo y color por peso: feat en el acento,
-// fix en alerta, perf en espera, el resto apagado. Sin tipo, un punto.
+// fix en alerta, perf y test en espera, wip apagado, mantenimiento en la mezcla de
+// alerta y espera, revert en tinta. Sin tipo, un punto.
 func tipoGit(asunto string) string {
 	m := reConvencional.FindStringSubmatch(asunto)
 	if m == nil {
 		return estiloApagado.Render(fmt.Sprintf("%-9s", "·")) + lipgloss.NewStyle().Foreground(tinta).Render(asunto)
 	}
-	color := apagado
+	color := tinta
 	switch m[1] {
 	case "feat":
 		color = presion
 	case "fix":
 		color = alerta
-	case "perf":
+	case "perf", "test":
 		color = espera
+	case "wip":
+		color = apagado
+	case "chore", "docs", "refactor", "build", "ci", "style":
+		// el tema trae tres colores y los usan feat, fix y test: mantenimiento
+		// va en la mezcla de alerta y espera para no confundirse con ellos
+		color = lipgloss.Color(mezclar(rgb(temaActual.Alerta), rgb(temaActual.Espera), 0.5))
 	}
 	s := lipgloss.NewStyle().Foreground(color).Bold(m[1] == "feat" || m[1] == "fix").Render(fmt.Sprintf("%-9s", m[1]))
 	if m[4] != "" {
@@ -331,7 +338,31 @@ func (m panelModel) View() string {
 
 // listaTareas draws the tasks grouped by state; the window follows the cursor.
 func (m panelModel) listaTareas(alto int) ([]string, int) {
+	// todo en una línea al ancho: los largos desbordaban la caja. Un
+	// error es la causa de que se pare: va en rojo y con dos líneas
+	var avance []string
+	w := max(m.ancho, 20)
+	for i, l := range leerAvance(m.root, 3) {
+		switch {
+		case i == 0:
+			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(cortar(l, w)))
+		case strings.Contains(l, "error ·"):
+			r := []rune("  " + l)
+			avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(string(r[:min(len(r), w)])))
+			if len(r) > w {
+				avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(cortar("  "+string(r[w:]), w)))
+			}
+		default:
+			avance = append(avance, estiloApagado.Render(cortar("  "+l, w)))
+		}
+	}
+	if len(avance) > 0 {
+		avance = append(avance, "")
+	}
 	if len(m.filas) == 0 {
+		if len(avance) > 0 {
+			return avance, 0
+		}
 		return []string{estiloApagado.Render(idioma.T("sin tareas · pídele a Claude un spec"))}, 0
 	}
 	sel := ""
@@ -359,6 +390,14 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 		}
 		ls = append(ls, lineaSticker{})
 	}
-	desde, hasta := ventana(lineaSel, len(ls), alto)
-	return pintar(ls[desde:hasta], max(m.ancho, 20)), 0
+	desde, hasta := ventana(lineaSel, len(ls), max(alto-len(avance), 1))
+	return append(avance, pintar(ls[desde:hasta], max(m.ancho, 20))...), 0
+}
+
+// cortar deja s en w columnas con "…" si sobra.
+func cortar(s string, w int) string {
+	if r := []rune(s); len(r) > w {
+		return string(r[:w-1]) + "…"
+	}
+	return s
 }

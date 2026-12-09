@@ -20,6 +20,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/sealed"
 	"github.com/Pastranauwu/loom/internal/skills"
+	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -231,6 +232,12 @@ type Outcome struct {
 // esperasInfra son las pausas antes de repetir una invocación que no
 // llegó al modelo. Variable para que las pruebas no esperen.
 var esperasInfra = []time.Duration{5 * time.Second, 20 * time.Second}
+
+// esperasCuota reemplazan a esperasInfra cuando el proveedor respondió con
+// límite de cuota (infraCuota): 5 s no alcanzan para que se abra la
+// ventana. claude espera el reset exacto dentro del adaptador; esto cubre
+// a codex y opencode, que no lo informan en un formato conocido.
+var esperasCuota = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute}
 
 // Run dirige el bucle de intentos e instrumenta cada uno en attempts.jsonl.
 // Devuelve el Outcome; solo error si el mecanismo falla (no si la tarea
@@ -493,12 +500,14 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		if reanudado {
 			req.Sesion, req.Prompt = sesion, promptContinuar(prevErr)
 		}
+		inicioAgente := time.Now()
 		res, agentErr := o.Agent.Run(ctx, req)
 		if reanudado && res.Tokens.Turnos == 0 {
 			// sesión muerta: sin turnos no hubo modelo, se repite entero
 			reanudado, req.Sesion, req.Prompt = false, "", completo
 			res, agentErr = o.Agent.Run(ctx, req)
 		}
+		state.Etapa(o.Root, o.Task.ID, "agente", inicioAgente)
 		if res.Sesion != "" {
 			sesion = res.Sesion
 		}
@@ -555,6 +564,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		var salida string
 		var code *int
 		if detener == nil {
+			inicioPrueba := time.Now()
 			salida, code = runPrueba(ctx, o.Room.Path, o.Task.ListoCuando, o.PruebaTimeout, o.Env, o.Task.Red)
 			// verde sin la prueba de la tarea: el runner ignoró el archivo
 			// que listo_cuando nombra y todavía no existe, y corrió solo las
@@ -564,6 +574,10 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 					uno := 1
 					code = &uno
 					salida = "done_when passed without this task's test: " + f + " does not exist. Write it with the contract cases; the command's other tests already passed before your change."
+				} else if s := stubsPendientes(o.Room.Path, o.Task.TocarSolo); len(s) > 0 {
+					uno := 1
+					code = &uno
+					salida = "done_when passed, but these files in your scope still throw \"" + esqueleto.Marca + "\": " + strings.Join(s, ", ") + ". Implement every stub; the app crashes on them once integrated."
 				} else if h := estrictoDe(o, base); h != "" {
 					uno := 1
 					code = &uno
@@ -574,6 +588,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 					salida = "The test you wrote passes WITHOUT your implementation: the code was restored to how it was before the task, your test was kept and done_when stayed green. That proves nothing the contract asks for. Rewrite it so it exercises the new code and fails without it (call what you implemented and compare with the contract's Cases:)."
 				}
 			}
+			state.Etapa(o.Root, o.Task.ID, "listo_cuando", inicioPrueba)
 		}
 		pasaron, fallaron := ParseTestCounts(salida)
 		fin := time.Now().UTC()
@@ -619,6 +634,9 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		}
 		if agentErr != nil {
 			a.ErrorAgente = diagnostico(res, agentErr)
+		}
+		if code == nil || *code != 0 {
+			a.Fallo = causa(resumenFallo(o.Task.ListoCuando, code, salida))
 		}
 
 		// el gasto de este intento ya ocurrió: se registra (verde o rojo)
@@ -679,6 +697,18 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			return Outcome{Verde: false, Intentos: intento, UltimoError: motivo, Pregunta: motivo}, nil
 		}
 
+		// listo_cuando mal escrito (grep con patrón que empieza con "-"):
+		// el agente no puede tocar el contrato, reintentar solo gasta
+		if code != nil && *code != 0 {
+			if l := task.ComandoRoto(salida); l != "" {
+				if err := s.Append(a); err != nil {
+					return Outcome{}, err
+				}
+				motivo := fmt.Sprintf(idioma.T("listo_cuando mal escrito · %s · corrige el comando en %s y reintenta"), l, o.Task.ID)
+				return Outcome{Intentos: intento, UltimoError: l, Pregunta: motivo, NoEscalar: true}, nil
+			}
+		}
+
 		// tests verdes no implican contrato cumplido: el revisor juzga
 		// el diff contra la tarea y puede vetar. Si pide cambios, el
 		// intento queda rojo y su veredicto va al prompt siguiente.
@@ -691,6 +721,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			// cerrar deja en el intento lo que costó juzgarlo, antes de guardarlo
 			cerrar := func() {
 				a.Revision.Tokens, a.Revision.Segundos = &rev, int(time.Since(inicioRev).Seconds())
+				state.Etapa(o.Root, o.Task.ID, "revisor", inicioRev)
 			}
 			gastar := func(tk Tokens) {
 				rev.Entrada += tk.Entrada
@@ -759,11 +790,17 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 
 		// el agente no llegó al modelo. Un 401 o un 429 del proveedor suelen
 		// ser de un momento: se espera y se repite sin gastar el intento.
-		// Si insiste, reintentar más solo retrasa el diagnóstico.
-		if falloDeInfra(res, agentErr, archivos) {
-			if infra < len(esperasInfra) && ctx.Err() == nil {
+		// Un 429 a media tarea también: el trabajo parcial ya está en el wip:
+		// y el siguiente intento lo continúa. Si insiste, reintentar más solo
+		// retrasa el diagnóstico.
+		if falloDeInfra(res, agentErr, archivos) || (agentErr != nil && infraCuota(a.ErrorAgente)) {
+			esperas := esperasInfra
+			if infraCuota(a.ErrorAgente) {
+				esperas = esperasCuota
+			}
+			if infra < len(esperas) && !infraPermanente(a.ErrorAgente) && ctx.Err() == nil {
 				select {
-				case <-time.After(esperasInfra[infra]):
+				case <-time.After(esperas[infra]):
 				case <-ctx.Done():
 				}
 				infra++
@@ -1180,6 +1217,27 @@ func resumenFallo(listoCuando string, code *int, salida string) string {
 		msg += " · the command silences its output, so there is no hint of the failure: run it by hand without -q to see what is missing"
 	}
 	return msg
+}
+
+// causaRE reconoce la línea que dice qué falló; la última suele ser el
+// resumen del runner ("FAIL pkg 0.01s"), que no dice nada.
+var causaRE = regexp.MustCompile(`(?i)(error|panic|assert|expected|traceback|_test\.go:\d+|\.(py|ts|js|rs):\d+|not found|no such)`)
+
+// causa resume en una línea por qué quedó rojo un intento.
+func causa(s string) string {
+	ls := strings.Split(strings.TrimSpace(s), "\n")
+	l := ls[len(ls)-1]
+	for _, x := range ls {
+		if causaRE.MatchString(x) {
+			l = x
+			break
+		}
+	}
+	l = strings.TrimSpace(l)
+	if r := []rune(l); len(r) > 160 {
+		l = string(r[:160]) + "…"
+	}
+	return l
 }
 
 // silencioso reporta si el comando esconde su propia salida.

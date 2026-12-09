@@ -156,3 +156,20 @@ func TestSandboxRealAislaElCuarto(t *testing.T) {
 		t.Errorf("sin red solo queda loopback: %s interfaces", out)
 	}
 }
+
+func TestComandoRoto(t *testing.T) {
+	casos := map[string]bool{
+		"grep: unrecognized option '--- PASS: TestX'\nUsage: grep [OPTION]... PATTERNS [FILE]...": true,
+		"sh: 1: Syntax error: \"(\" unexpected":                                                   true,
+		"bash: -c: line 1: syntax error near unexpected token `)'":                                true,
+		"grep: opción no reconocida '--- PASS'":                                                   true,
+		"--- FAIL: TestCLI\n    want \"grep: unrecognized option\"":                               false,
+		"FAILED tests/test_x.py::test_a - AssertionError":                                         false,
+		"": false,
+	}
+	for salida, want := range casos {
+		if got := ComandoRoto(salida) != ""; got != want {
+			t.Errorf("ComandoRoto(%q) = %v, want %v", salida, got, want)
+		}
+	}
+}

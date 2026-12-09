@@ -49,6 +49,9 @@ type Attempt struct {
 	// Log es la ruta relativa al volcado completo de la invocación
 	// (prompt, stdout y stderr del CLI).
 	Log string `json:"log,omitempty"`
+	// Fallo es la última línea útil de por qué listo_cuando quedó rojo:
+	// lo que `loom report` lista como causa del reintento.
+	Fallo string `json:"fallo,omitempty"`
 
 	// Revision es el veredicto del revisor sobre un intento verde en
 	// tests (rol `revisor`): si pidió cambios, el intento no quedó
@@ -145,7 +148,13 @@ func (s *store) Append(a Attempt) error {
 // ReadAttempts returns every recorded attempt of a task, oldest first.
 // A task that never ran has no attempts (not an error).
 func ReadAttempts(root, id string) ([]Attempt, error) {
-	f, err := os.Open(attemptsPath(root, id))
+	return ReadAttemptsFile(attemptsPath(root, id))
+}
+
+// ReadAttemptsFile lee un attempts.jsonl por ruta: los de un feature
+// archivado no viven bajo RunsDir.
+func ReadAttemptsFile(path string) ([]Attempt, error) {
+	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

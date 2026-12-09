@@ -285,6 +285,9 @@ func (c Config) Save(root string) error {
 	}
 	fmt.Fprintf(&b, "pruebas: %s\n", c.Pruebas)
 	if !c.Pantallas.Vacia() {
+		if c.Pantallas.Terminal != "" {
+			fmt.Fprintf(&b, "pantallas_terminal: %s\n", kv.Quote(c.Pantallas.Terminal))
+		}
 		fmt.Fprintf(&b, "pantallas_levantar: %s\n", kv.Quote(c.Pantallas.Levantar))
 		fmt.Fprintf(&b, "pantallas_url: %s\n", kv.Quote(c.Pantallas.URL))
 		fmt.Fprintf(&b, "pantallas_rutas: %s\n", kv.MarshalList(c.Pantallas.Rutas))
@@ -675,6 +678,8 @@ func Parse(data []byte) (Config, error) {
 			cfg.ZonasProhibidas = list
 		case "pantallas_levantar":
 			cfg.Pantallas.Levantar = kv.Unquote(p.Value)
+		case "pantallas_terminal":
+			cfg.Pantallas.Terminal = kv.Unquote(p.Value)
 		case "pantallas_semilla":
 			cfg.Pantallas.Semilla = kv.Unquote(p.Value)
 		case "pantallas_script":

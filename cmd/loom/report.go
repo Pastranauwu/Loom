@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Pastranauwu/loom/internal/metrics"
+	"github.com/Pastranauwu/loom/internal/state"
 )
 
 // TimeoutFriccion es el techo de lo que report se permite esperar a gh
@@ -58,7 +59,9 @@ func runReport(cmd *cobra.Command) error {
 		return err
 	}
 
-	if err := out.Data(metrics.Reporte{Metricas: m, Tendencia: tendencia}); err != nil {
+	etapas := state.Etapas(root)
+	reintentos := metrics.Reintentos(d)
+	if err := out.Data(metrics.Reporte{Metricas: m, Tendencia: tendencia, Etapas: etapas, Reintentos: reintentos}); err != nil {
 		return err
 	}
 	out.Line(idioma.T("intentos hasta verde  %s %.1f   (meta ≤ 2)"), tendencia.IntentosHastaVerde, m.IntentosHastaVerde)
@@ -71,5 +74,19 @@ func runReport(cmd *cobra.Command) error {
 	}
 	out.Line(idioma.T("rechazo en entrada    %s %.1f%%"), tendencia.RechazoEntrada, m.RechazoEntrada)
 	out.Line(idioma.T("tokens                %d"), m.Tokens)
+	if len(etapas) > 0 {
+		e := etapas[0]
+		out.Line(idioma.T("etapa más lenta       %s · %.1fs en %d veces"), e.Etapa, e.Segundos, e.Veces)
+	}
+	if len(reintentos) > 0 {
+		out.Line("")
+		out.Line(idioma.T("reintentos"))
+		for _, r := range reintentos {
+			out.Line(idioma.T("  %s · %d intentos"), r.ID, r.Intentos)
+			for _, c := range r.Causas {
+				out.Line("    %s", c)
+			}
+		}
+	}
 	return nil
 }

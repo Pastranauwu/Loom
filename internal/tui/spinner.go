@@ -14,7 +14,7 @@ type esperarMsg struct{ err error }
 type avanceMsg string
 
 // maxAvances son los últimos avances que se ven bajo el spinner.
-const maxAvances = 6
+const maxAvances = 3
 
 type esperarModel struct {
 	titulo  string

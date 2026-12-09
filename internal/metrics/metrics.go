@@ -1,6 +1,11 @@
 package metrics
 
 import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Pastranauwu/loom/internal/idioma"
 	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
@@ -99,4 +104,69 @@ func redondear(v float64, decimales int) float64 {
 		pot *= 10
 	}
 	return float64(int(v*pot+0.5)) / pot
+}
+
+// Reintento es una tarea que necesitó más de un intento y por qué.
+type Reintento struct {
+	ID       string   `json:"id"`
+	Intentos int      `json:"intentos"`
+	Causas   []string `json:"causas"`
+}
+
+// Reintentos lista las tareas con más de un intento, la que más primero,
+// con la causa de cada intento rojo sin repetir. Sale de attempts.jsonl:
+// el revisor, el error del agente, lo revertido o la línea de listo_cuando.
+func Reintentos(d Datos) []Reintento {
+	var out []Reintento
+	for id, as := range d.Attempts {
+		if len(as) < 2 {
+			continue
+		}
+		r := Reintento{ID: id, Intentos: len(as), Causas: []string{}}
+		vistas := map[string]bool{}
+		for _, a := range as {
+			if c := causaIntento(a); c != "" && !vistas[c] {
+				vistas[c] = true
+				r.Causas = append(r.Causas, c)
+			}
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Intentos != out[j].Intentos {
+			return out[i].Intentos > out[j].Intentos
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// causaIntento dice por qué un intento no quedó verde; "" si quedó verde.
+func causaIntento(a loop.Attempt) string {
+	switch {
+	case a.ErrorAgente != "":
+		return idioma.T("agente: ") + primeraLinea(a.ErrorAgente)
+	case a.SalidaCodigo != nil && *a.SalidaCodigo == 0 && a.Revision != nil && !a.Revision.Aprobada:
+		return idioma.T("revisor: ") + primeraLinea(a.Revision.Cambios)
+	case a.SalidaCodigo != nil && *a.SalidaCodigo == 0:
+		return ""
+	case len(a.ArchivosTocados) == 0 && len(a.RevertidosFueraDeAlcance) > 0:
+		return idioma.T("fuera de alcance: ") + strings.Join(a.RevertidosFueraDeAlcance, ", ")
+	case a.Fallo != "":
+		return "listo_cuando: " + a.Fallo
+	case a.SalidaCodigo != nil:
+		return fmt.Sprintf(idioma.T("listo_cuando: salió con %d"), *a.SalidaCodigo)
+	}
+	return idioma.T("listo_cuando: no corrió")
+}
+
+func primeraLinea(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if r := []rune(s); len(r) > 160 {
+		s = string(r[:160]) + "…"
+	}
+	return s
 }

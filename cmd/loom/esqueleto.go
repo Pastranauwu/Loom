@@ -89,17 +89,14 @@ func soltarSinRastro(ctx context.Context, root, id string) {
 }
 
 // exigeDocker decide si el arquitecto escribe y verifica el despliegue con
-// docker. Por defecto solo en un proyecto que se genera desde cero: un repo
-// que ya tiene código decidió cómo se despliega, y exigirle compose.yaml
-// hizo que el arquitecto borrara el docker-compose.yml de un Django en uso
-// y reescribiera su Dockerfile y su README. "sin docker" lo apaga y "con
-// docker" lo pide sobre código existente.
-func exigeDocker(pedido string, vacio bool) bool {
+// docker: solo si el pedido lo pide ("con docker" / "with docker"). Una
+// app chica, un CLI o una librería no se despliegan con compose, y
+// exigirlo costaba salida del arquitecto y rondas de corrección; sobre
+// código existente, además, borró un docker-compose.yml en uso. Las
+// imágenes se construyen solo en un release.
+func exigeDocker(pedido string) bool {
 	p := strings.ToLower(pedido)
-	if strings.Contains(p, "sin docker") {
-		return false
-	}
-	return vacio || strings.Contains(p, "con docker")
+	return strings.Contains(p, "con docker") || strings.Contains(p, "with docker")
 }
 
 // planearEsqueleto es el camino de requirements: el modelo grande
@@ -107,7 +104,9 @@ func exigeDocker(pedido string, vacio bool) bool {
 // verifica sin modelo y lo deja como tarea `lista`; cada módulo stub
 // pasa a ser una tarea de relleno que depende de él. run lo integra por
 // sembrarVerdesPrevias como cualquier verde de una corrida anterior.
-func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
+// cambios son los requerimientos nuevos o cambiados: decide si el
+// arquitecto económico alcanza (arquitectos).
+func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) error {
 	cfg, err := config.Load(root)
 	if err != nil {
 		return err
@@ -130,8 +129,12 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	// o no pasó la verificación, lo que escribió sigue ahí y se corrige
 	room.Aviso = func(m string) { out.Line("· %s …", m) }
 	defer func() { room.Aviso = nil }()
+	// etapa anota en runs/_etapas/<id>.jsonl cuánto tardó cada paso del arquitecto
+	etapa := func(nombre string, desde time.Time) { state.Etapa(root, id, "arquitecto."+nombre, desde) }
+	desde := time.Now()
 	soltarSinRastro(ctx, root, id)
 	r, err := room.Ensure(ctx, root, id, cfg.Base)
+	etapa("cuarto", desde)
 	if err != nil {
 		return err
 	}
@@ -141,21 +144,21 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	if err != nil {
 		previo = ""
 	}
-	// docker por defecto: el humano lo apaga en sus reglas ("sin docker")
-	// cuando lo que se construye no se despliega (una librería, un CLI)
-	sinDocker := !exigeDocker(pedido, pctx.EsVacio)
-	if !pctx.EsVacio && sinDocker && !strings.Contains(strings.ToLower(pedido), "sin docker") {
-		out.Line(idioma.T("· el repo ya tiene código · no se exige docker · pídelo con \"con docker\" en el spec"))
+	sinDocker := !exigeDocker(pedido)
+	if sinDocker {
+		out.Line(idioma.T("· sin docker · pídelo con \"con docker\" en el spec"))
 	}
 	// cómo se ve hoy, si ya se sabe levantar: el arquitecto planea un
 	// cambio visual contra la pantalla, no contra el código
+	desde = time.Now()
 	antes, sinSesion := capturas.SinRepetir(tomarCapturas(ctx, r.Path, cfg.Pantallas, r.Puerto, filepath.Join(loop.RunsDir(root), id, "antes")))
+	etapa("capturas", desde)
 	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Capturas: antes, SinSesion: sinSesion}
 	// la respuesta guardada se busca por el pedido sin el estado de la
 	// suite: su salida cambia por tiempos y tiraría un plan ya pagado
 	clave := esqueleto.Prompt(pd, pctx)
 
-	modelo, respaldo := arquitectos(cfg, previo != "")
+	modelo, respaldo := arquitectos(cfg, previo != "", cambios)
 	ex = ejecutorPara(ex, modelo)
 	timeout := timeoutArquitecto
 	if t := time.Duration(cfg.TimeoutAgente) * time.Second; t > timeout {
@@ -176,7 +179,10 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	// mira en el cuarto recién creado; uno retomado ya trae cambios
 	if sucio, _ := gitEn(r.Path, "status", "--porcelain"); guardada == "" && !pctx.EsVacio && strings.TrimSpace(cfg.Pruebas) != "" && strings.TrimSpace(sucio) == "" {
 		out.Line(idioma.T("· corriendo la suite en la base antes de planear · %s …"), cfg.Pruebas)
-		if pd.SuiteRota = esqueleto.SuiteBase(ctx, r.Path, cfg.Pruebas, pruebaTimeout, room.Entorno(r.Path)); pd.SuiteRota != "" {
+		desde = time.Now()
+		pd.SuiteRota = esqueleto.SuiteBase(ctx, r.Path, cfg.Pruebas, pruebaTimeout, room.Entorno(r.Path))
+		etapa("suite_base", desde)
+		if pd.SuiteRota != "" {
 			ultima := pd.SuiteRota[strings.LastIndex(pd.SuiteRota, "⏎")+1:]
 			out.Line(idioma.T("· la suite ya falla en %s antes de cualquier cambio · %s"), cfg.Base, strings.TrimSpace(strings.TrimPrefix(ultima, "⏎")))
 			out.Line(idioma.T("· el arquitecto lo recibe como dato · si es algo de la base, arreglarlo ahí primero (ctrl+c) sale más barato"))
@@ -188,14 +194,16 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 		sesion = ""
 	}
 	// paso 1: qué hará y si tiene dudas, en la misma sesión que luego
-	// escribe el esqueleto. Solo claude guarda sesión; sin ella no hay consulta
+	// escribe el esqueleto (executor.Capacidades.Consulta)
 	inicio := ""
-	if guardada == "" && sesion == "" && ex.Name() == "claude" {
+	if guardada == "" && sesion == "" && executor.Caps(ex.Name()).Consulta {
 		base := executor.Request{RoomPath: r.Path, Prompt: original, Model: modelo, Timeout: timeout, Env: room.Entorno(r.Path), Effort: "medium", TopeUSD: cfg.TopeArquitectoUSD}
+		desde = time.Now()
 		s, i, err := consultarArquitecto(ctx, root, id, ex, base, clave, func(res executor.Result) {
 			reg.Registrar(ex.Name(), tokensDe(res.Tokens).Gasto())
 			guardarLogConsulta(root, id, base.Prompt+pasoConsulta, res)
 		})
+		etapa("consulta", desde)
 		if err != nil {
 			return err
 		}
@@ -208,9 +216,11 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 	sesionPedida := false // el aviso de capturas sin sesión ya se mandó una vez
 	jsonPrevio := ""      // el JSON de la vuelta anterior, por si la corrección dice "unchanged"
 	for vuelta := 0; ; vuelta++ {
-		titulo := fmt.Sprintf("el arquitecto escribe el esqueleto · %s · %s", id, modelo)
+		// corto: el panel de `loom ide` mide ~45 columnas
+		corto := modelo[strings.LastIndex(modelo, "/")+1:]
+		titulo := fmt.Sprintf("arquitecto · esqueleto %s · %s", id, corto)
 		if vuelta > 0 {
-			titulo = fmt.Sprintf("el arquitecto corrige el esqueleto (%d/%d) · %s", correcciones, correccionesEsqueleto, modelo)
+			titulo = fmt.Sprintf("arquitecto · corrige %d/%d · %s", correcciones, correccionesEsqueleto, corto)
 		}
 		var texto string
 		if vuelta == 0 && guardada != "" {
@@ -219,6 +229,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			out.Line(idioma.T("· reusando la respuesta guardada del arquitecto · borra %s para rehacerlo"), rutaRespuestaEsqueleto(root, id))
 			texto, err = guardada, nil
 		} else {
+			desde = time.Now()
 			err = esperarPlan(titulo, func(avance func(string)) error {
 				req := executor.Request{
 					RoomPath: r.Path,
@@ -239,8 +250,10 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 				guardarLogEsqueleto(root, id, vuelta, req.Prompt, out)
 				reg.Registrar(ex.Name(), tokensDe(out.Tokens).Gasto())
 				// la sesión ya no existe (se borró ~/.claude, cambió el
-				// cuarto): cero turnos. Se corrige como antes, de cero
-				if req.Sesion != "" && out.Tokens.Turns == 0 && !errors.Is(err, executor.ErrTope) {
+				// cuarto): cero turnos. Se corrige como antes, de cero.
+				// Un 429 también llega con cero turnos y relanzar el
+				// prompt entero solo repite el rechazo
+				if req.Sesion != "" && out.Tokens.Turns == 0 && !errors.Is(err, executor.ErrTope) && !rechazoProveedor(err) {
 					avance("la sesión del arquitecto ya no existe · corrige desde cero")
 					req.Sesion, req.Prompt = "", prompt
 					out, err = ex.Run(ctx, req)
@@ -257,6 +270,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 				}
 				return err
 			})
+			etapa("modelo", desde)
 		}
 		if texto != "" {
 			jsonPrevio = texto
@@ -272,9 +286,12 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 		// instala es un error del arquitecto (un paquete que no existe):
 		// se le devuelve para que lo corrija, no se tira lo pagado
 		problemas = nil
+		desde = time.Now()
 		if err := room.InstalarDependencias(ctx, r.Path); err != nil {
 			problemas = append(problemas, "las dependencias no instalan (corrige el manifiesto: quita o reemplaza lo que no existe en el registro): "+err.Error())
 		}
+		etapa("dependencias", desde)
+		desde = time.Now()
 		res, err = esqueleto.Parse(texto)
 		if err != nil {
 			problemas = append(problemas, err.Error())
@@ -282,10 +299,11 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			problemas = append(problemas, esqueleto.Problemas(ctx, esqueleto.Verificacion{
 				Dir: r.Path, Base: r.Commit, Docker: !sinDocker, Zonas: zonas, Timeout: pruebaTimeout, Env: room.Entorno(r.Path),
 			}, res)...)
+			etapa("verificacion", desde)
 			// sin script, la revisión visual solo ve cada ruta recién
 			// abierta: en una corrida real, el formulario que se cambiaba solo aparece
 			// después de elegir una foto, y nadie lo vio nunca
-			if p, _ := cfg.Pantallas.Completar(res.Pantallas); !p.Vacia() && p.Script == "" && tocaUI(res.Tareas) {
+			if p, _ := cfg.Pantallas.Completar(res.Pantallas); !p.Vacia() && !p.EsTerminal() && p.Script == "" && tocaUI(res.Tareas) {
 				problemas = append(problemas, "hay tareas de interfaz y falta \"pantallas.script\": escribe un script que recorra con un navegador los flujos que cambian (p. ej. elegir una foto y ver el formulario) y guarde un PNG por paso en $CAPTURAS; sin él la revisión visual no ve esas pantallas")
 			}
 			// las rutas cayeron en el login: sin sesión en el script nadie
@@ -307,18 +325,25 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 			// hace rechazar tareas que no lo son; se prueba antes de repartir
 			if p, _ := cfg.Pantallas.Completar(res.Pantallas); ui && len(problemas) == 0 && p.Script != "" && !p.Vacia() && capturas.Navegador() != "" {
 				dir := filepath.Join(loop.RunsDir(root), id, fmt.Sprintf("flujos-prueba-%d", vuelta))
+				desde = time.Now()
 				err := capturas.ProbarFlujos(ctx, r.Path, p, r.Puerto, room.Entorno(r.Path), dir)
+				etapa("flujos", desde)
 				// la app ya no levantaba antes de que el arquitecto tocara
 				// nada: es del entorno, y devolvérselo como script roto
 				// gastaba las correcciones y tiraba el esqueleto
 				if errors.Is(err, capturas.ErrNoLevanta) && !cfg.Pantallas.Vacia() && len(antes) == 0 {
 					out.Line(idioma.T("· sin probar \"pantallas.script\" · %s"), err)
+				} else if capturas.SinNavegadorDelScript(err) {
+					// el navegador de Playwright/Puppeteer sin descargar no
+					// lo arregla el arquitecto: se avisa y no cuesta ronda
+					out.Line(idioma.T("· sin probar \"pantallas.script\" · falta el navegador de su librería · %s"), err)
 				} else if err != nil {
 					problemas = append(problemas, "\"pantallas.script\" no funciona contra la app levantada (revisa rutas, selectores y que el navegador que usa esté instalado): "+err.Error())
 				}
 			}
 			// lo que la entrega va a frenar del código que el arquitecto
 			// escribió (firmas sin tipos, any): ninguna tarea lo arregla
+			desde = time.Now()
 			if _, err := gitEn(r.Path, "add", "-A"); err == nil {
 				if d, err := gitEn(r.Path, "diff", "--cached", r.Commit); err == nil {
 					if h := ship.Estricto(d, task.Task{}); h != "" {
@@ -326,6 +351,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string) error {
 					}
 				}
 			}
+			etapa("estricto", desde)
 			// una sola vez y solo sobre un plano recién pagado: si el
 			// arquitecto mantiene su reparto, se acepta
 			if p := esqueleto.Demasiadas(res); p != "" && vuelta == 0 && guardada == "" {
@@ -525,10 +551,16 @@ func sinPruebasDeTarea(alcance []string) []string {
 // un plano incremental es seguir lo que ARCHITECTURE.md ya decidió. Quien
 // juzga si alcanzó es la verificación sin modelo, no un clasificador.
 // Un proyecto nuevo siempre va con el planificador: ahí se decide todo.
-func arquitectos(cfg config.Config, hayArquitectura bool) (modelo, respaldo string) {
+// Un cambio grande (cambiosGrandes o más requerimientos nuevos o
+// cambiados) también: es casi rediseñar, y el medio agotaba correcciones.
+// cambiosGrandes requerimientos nuevos o cambiados devuelven el
+// esqueleto al modelo pesado aunque haya arquitectura previa.
+const cambiosGrandes = 4
+
+func arquitectos(cfg config.Config, hayArquitectura bool, cambios int) (modelo, respaldo string) {
 	pesado := config.ModeloRol(cfg, "planificador")
 	medio := cfg.ModeloPeso("media")
-	if !cfg.ArquitectoEconomico || !hayArquitectura || medio == "" || medio == pesado {
+	if !cfg.ArquitectoEconomico || !hayArquitectura || cambios >= cambiosGrandes || medio == "" || medio == pesado {
 		return pesado, ""
 	}
 	return medio, pesado
@@ -606,7 +638,7 @@ func tomarCapturas(ctx context.Context, dir string, p capturas.Pantallas, puerto
 	if p.Vacia() {
 		return nil
 	}
-	if capturas.Navegador() == "" {
+	if !p.EsTerminal() && capturas.Navegador() == "" {
 		out.Line(idioma.T("· instalando chrome-headless-shell para las capturas (una vez por máquina)"))
 		if err := capturas.Instalar(ctx); err != nil {
 			out.Line(idioma.T("· sin capturas · %s"), err)
@@ -644,4 +676,9 @@ func tocaUI(bs []plan.Borrador) bool {
 		}
 	}
 	return false
+}
+
+// rechazoProveedor: cuota, tope de gasto o sin saldo. No es sesión muerta.
+func rechazoProveedor(err error) bool {
+	return err != nil && (executor.SinSaldo(err.Error()) || strings.Contains(err.Error(), "429"))
 }

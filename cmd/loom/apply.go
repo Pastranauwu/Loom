@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Pastranauwu/loom/internal/idioma"
+	"github.com/Pastranauwu/loom/internal/metrics"
 	"path/filepath"
 	"strings"
 
@@ -164,6 +165,9 @@ func runApplyTodos(root, filePath string, runImmediately, dryRun bool) (spec.Spe
 // cargado. origen es el nombre con que se lo muestra al humano.
 func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun bool) (spec.Spec, error) {
 	filePath := origen
+	if !dryRun {
+		_ = asegurarGitignore(root)
+	}
 	if n := contarSinContrato(s.Tasks); n > 0 || (len(s.Tasks) == 0 && len(s.Requirements) > 0) {
 		if dryRun {
 			// en seco no se gastan tokens: se marca lo que completará la IA
@@ -189,6 +193,13 @@ func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun
 		if issue.Level == "warning" && len(applied) > 0 {
 			out.Line(idioma.T("· plan: %s"), issue.Message)
 		}
+	}
+	if len(applied) > 0 && !dryRun {
+		pesos := make([]string, len(applied))
+		for i, t := range applied {
+			pesos[i] = t.Peso
+		}
+		avisarEstimacion(root, pesos)
 	}
 	// la aceptación que nombra una prueba inexistente frena la entrega al
 	// final, con todo pagado: se dice ahora
@@ -260,4 +271,15 @@ func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun
 
 	out.Line(idioma.T("\n· corre loom run (o loom up) para ejecutarlas en paralelo"))
 	return s, nil
+}
+
+// avisarEstimacion dice, antes de pagar, cuánto costaron tareas del mismo
+// peso en este repo (metrics.Estimar).
+func avisarEstimacion(root string, pesos []string) {
+	e := metrics.Estimar(root, pesos)
+	if e.Muestras == 0 {
+		out.Line(idioma.T("· estimado: sin historial todavía"))
+		return
+	}
+	out.Line(idioma.T("· estimado: ~%.0f min de agente (en paralelo, menos) · ~$%.2f · según %d tareas previas"), e.Minutos, e.USD, e.Muestras)
 }

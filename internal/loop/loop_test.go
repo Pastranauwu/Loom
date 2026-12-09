@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -977,6 +978,31 @@ func TestFalloDeInfraSeRepiteSinGastarIntento(t *testing.T) {
 	}
 }
 
+func TestFalloDeInfraPermanenteCortaYCuotaEsperaMas(t *testing.T) {
+	casos := []struct {
+		msg   string
+		veces int
+	}{
+		{"Error: model not found: claude-sonet-9", 1},                 // esperar no arregla un modelo mal escrito
+		{"Invalid API key · Please run /login", 1},                    // ni una key ausente
+		{"last status: 429 Too Many Requests", 1 + len(esperasCuota)}, // la cuota sí vuelve
+		{"401 Upstream request failed", 1 + len(esperasInfra)},
+	}
+	for _, c := range casos {
+		root := repoConCommit(t)
+		ag := &agenteFalso{nombre: "falso", hacer: func(int, Request) (string, int, error) {
+			return c.msg, 1, errors.New("exit status 1")
+		}}
+		outcome, err := Run(context.Background(), optsDePrueba(t, root, ag, tareaDePrueba()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !outcome.Infra || outcome.Intentos != 1 || ag.veces != c.veces {
+			t.Errorf("%q: llamadas = %d, outcome = %+v; quiero Infra tras %d llamadas", c.msg, ag.veces, outcome, c.veces)
+		}
+	}
+}
+
 func TestLoQueLaEsclusaRechazaraEsRojoEnElIntento(t *testing.T) {
 	root := repoConCommit(t)
 	ag := &agenteFalso{nombre: "falso", tokens: Tokens{Entrada: 10, Salida: 5}}
@@ -1000,5 +1026,37 @@ func TestLoQueLaEsclusaRechazaraEsRojoEnElIntento(t *testing.T) {
 	}
 	if !outcome.Verde || outcome.Intentos != 2 || !strings.Contains(prompts[1], "Python sin tipos en src/a.py") {
 		t.Fatalf("outcome = %+v; quiero rojo con el hallazgo en el segundo prompt y verde después", outcome)
+	}
+}
+
+func TestCuotaAMediaTareaNoGastaIntento(t *testing.T) {
+	root := repoConCommit(t)
+	ag := &agenteFalso{nombre: "falso", tokens: Tokens{Entrada: 10, Salida: 5}}
+	ag.hacer = func(veces int, req Request) (string, int, error) {
+		if veces == 1 {
+			escribir(t, req.RoomPath, "src/a-medias.txt", "x\n")
+			return "429 Your project is temporarily rate-limited to prevent exceeding its monthly spending cap. Please raise your project spend cap or wait before retrying.", 1, errors.New("exit status 1")
+		}
+		escribir(t, req.RoomPath, "src/done.txt", "x\n")
+		return "", 0, nil
+	}
+	opts := optsDePrueba(t, root, ag, tareaDePrueba())
+	opts.SinSaldo = executor.SinSaldo
+	outcome, err := Run(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !outcome.Verde || outcome.Intentos != 1 || ag.veces != 2 {
+		t.Fatalf("llamadas = %d, outcome = %+v; quiero verde en el intento 1 tras esperar la cuota", ag.veces, outcome)
+	}
+}
+
+func TestCausaEligeLaLineaQueDiceQueFallo(t *testing.T) {
+	s := "=== RUN TestX\n    x_test.go:9: want 1 got 2\n--- FAIL: TestX\nFAIL\tpkg\t0.01s"
+	if got := causa(s); got != "x_test.go:9: want 1 got 2" {
+		t.Fatalf("causa = %q", got)
+	}
+	if got := causa("solo esto"); got != "solo esto" {
+		t.Fatalf("sin coincidencia = %q", got)
 	}
 }

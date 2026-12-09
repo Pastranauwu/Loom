@@ -40,10 +40,11 @@ var mcpSoloLectura = []string{"loom_map", "loom_board", "loom_ps", "loom_check",
 	"loom_doctor", "loom_usage", "loom_standup", "loom_spec_guide", "loom_manual", "loom_log", "loom_apply_dry_run", "loom_skills"}
 
 func newIDECmd() *cobra.Command {
-	return &cobra.Command{
+	c := &cobra.Command{
 		Use:   "ide",
-		Short: "open the loom workspace: Claude (2/3) with board, map and usage (1/3)",
-		Long: `Opens a tmux session: your Claude session, already wired to loom over MCP, on
+		Short: "open the loom workspace: agent chat (2/3) with board, map and usage (1/3)",
+		Long: `Opens a tmux session: your agent chat (claude, else opencode or codex),
+already wired to loom over MCP, on
 the left (2/3); on the right (1/3) the task board, the map and the usage,
 live. Detach with ctrl+b d and the work keeps running; run loom ide again to
 come back to the same session.`,
@@ -53,9 +54,16 @@ come back to the same session.`,
 			if err != nil {
 				return err
 			}
+			switch chatElegido {
+			case "", "claude", "opencode", "codex":
+			default:
+				return fmt.Errorf("cli desconocido %q · usa claude, opencode o codex", chatElegido)
+			}
 			return runIDE(root)
 		},
 	}
+	c.Flags().StringVar(&chatElegido, "cli", "", "agent chat: claude, opencode or codex (default: the first installed); close the session first to switch")
+	return c
 }
 
 var noNombre = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -77,8 +85,8 @@ func runIDE(root string) error {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		return errors.New(idioma.T("falta tmux · instálalo (pacman -S tmux, apt install tmux, brew install tmux) y repite loom ide"))
 	}
-	if _, err := exec.LookPath("claude"); err != nil {
-		return errors.New(idioma.T("falta claude · instala Claude Code y repite loom ide"))
+	if cliChat() == "" {
+		return errors.New(idioma.T("falta un CLI de agente · instala claude, opencode o codex y repite loom ide"))
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -151,7 +159,61 @@ func sinPlugins(settings string) string {
 	return " --settings " + comillas(string(out))
 }
 
-func crearIDE(root, exe, s string) error {
+// cliChat es el CLI del chat: claude si está, si no opencode o codex.
+// chatElegido es --cli de loom ide; vacío, el primero instalado
+var chatElegido string
+
+func cliChat() string {
+	if chatElegido != "" {
+		if _, err := exec.LookPath(chatElegido); err == nil {
+			return chatElegido
+		}
+		return ""
+	}
+	for _, c := range []string{"claude", "opencode", "codex"} {
+		if _, err := exec.LookPath(c); err == nil {
+			return c
+		}
+	}
+	return ""
+}
+
+// chatTechLead es el comando del panel del chat. Los tres reciben el mismo
+// MCP de loom y rolTechLead; las herramientas de solo lectura van sin
+// preguntar y el resto las aprueba el humano.
+func chatTechLead(cli, root, exe string) string {
+	m := ""
+	if cfg, err := config.Load(root); err == nil {
+		m = config.ModeloRol(cfg, "techlead")
+	}
+	switch cli {
+	case "opencode":
+		permisos := map[string]string{"loom_*": "ask", "edit": "ask", "bash": "ask"}
+		for _, t := range mcpSoloLectura {
+			permisos[t] = "allow"
+		}
+		conf, _ := json.Marshal(map[string]any{
+			"mcp": map[string]any{"loom": map[string]any{"type": "local", "command": []string{exe, "mcp"}}},
+			"agent": map[string]any{"loom-techlead": map[string]any{
+				"mode": "primary", "prompt": rolTechLead,
+				"permission": permisos}},
+		})
+		c := "OPENCODE_CONFIG_CONTENT=" + comillas(string(conf)) + " opencode --agent loom-techlead"
+		if strings.Contains(m, "/") {
+			c += " -m " + comillas(m)
+		}
+		return c
+	case "codex":
+		// TOML acepta las cadenas JSON tal cual
+		rol, _ := json.Marshal(rolTechLead)
+		bin, _ := json.Marshal(exe)
+		c := "codex -c " + comillas("mcp_servers.loom.command="+string(bin)) + " -c " + comillas(`mcp_servers.loom.args=["mcp"]`) +
+			" -c " + comillas("developer_instructions="+string(rol))
+		if strings.HasPrefix(m, "gpt-") || strings.HasPrefix(m, "codex-") {
+			c += " -m " + comillas(m)
+		}
+		return c
+	}
 	mcp := fmt.Sprintf(`{"mcpServers":{"loom":{"command":%q,"args":["mcp"]}}}`, exe)
 	var tools []string
 	for _, t := range mcpSoloLectura {
@@ -168,12 +230,18 @@ func crearIDE(root, exe, s string) error {
 		" --mcp-config " + comillas(mcp) +
 		" --allowedTools " + comillas(strings.Join(tools, ",")) +
 		" --append-system-prompt " + comillas(rolTechLead)
+	return claude
+}
+
+func crearIDE(root, exe, s string) error {
+	claude := chatTechLead(cliChat(), root, exe)
 	panel := func(p string) string { return comillas(exe) + " panel " + p }
 
 	// con paneles flotantes (tmux 3.8) cada caja dibuja su borde entero y
 	// la activa se ilumina sin cruces compartidos con sus vecinas. Debajo,
 	// el fondo pinta la cabecera y la base. Sin ellos, mosaico
 	if err := crearCajas(root, s, claude, panel); err == nil {
+		_ = tmux("set-option", "-t", s, "@loom-cli", cliChat())
 		_ = tmux("set-option", "-t", s, "mouse", "on")
 		estiloIDE(s, root, exe)
 		return nil
@@ -207,6 +275,7 @@ func crearIDE(root, exe, s string) error {
 	}
 	_ = separar(sepVertical, "-hbf", "-t", s, "-l", "1")
 	_ = separar(sepVertical, "-hf", "-t", s, "-l", "1")
+	_ = tmux("set-option", "-t", s, "@loom-cli", cliChat())
 	_ = tmux("set-option", "-t", s, "mouse", "on")
 	estiloIDE(s, root, exe)
 	return nil
@@ -236,10 +305,13 @@ func crearCajas(root, s, claude string, panel func(string) string) error {
 // paneles y los atajos de loom ide; no tiene uso fuera de él.
 func newPanelCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:    "panel <nav|usage|fondo|cabecera|barra|ajustar|ayuda>",
+		Use:    "panel <nav|usage|fondo|cabecera|barra|ajustar|ayuda|chat>",
 		Hidden: true,
 		Args:   cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if args[0] == "chat" {
+				return elegirChat()
+			}
 			if args[0] == "ayuda" {
 				fmt.Print(ayudaIDE())
 				// sin modo crudo la terminal espera un enter
@@ -319,13 +391,14 @@ func newPanelCmd() *cobra.Command {
 	}
 }
 
-// tituloClaude es el título que claude le pone a su panel (lo que hace
-// ahora); "Claude Code" si no se puede leer.
+// tituloClaude es el título que el CLI del chat le pone a su panel (lo
+// que hace ahora); su nombre si no se puede leer.
 func tituloClaude() string {
 	pane := os.Getenv("TMUX_PANE")
 	o, err := exec.Command("tmux", "display-message", "-p", "-t", pane, "#{session_name}").Output()
+	nombre := map[string]string{"claude": "Claude Code", "opencode": "opencode", "codex": "codex"}[cliSesion(strings.TrimSpace(string(o)))]
 	if err != nil || pane == "" {
-		return "Claude Code"
+		return nombre
 	}
 	if id := leerPaneles(strings.TrimSpace(string(o))).claude; id != "" {
 		// tmux titula el panel con el hostname hasta que claude pone el suyo
@@ -336,7 +409,7 @@ func tituloClaude() string {
 			}
 		}
 	}
-	return "Claude Code"
+	return nombre
 }
 
 // agentesActivos es la derecha de la cabecera: cuántas tareas
@@ -364,6 +437,7 @@ func ayudaIDE() string {
 		{"F2", idioma.T("agranda o devuelve el panel activo")},
 		{"F3", idioma.T("tablero completo de tareas")},
 		{"F4", idioma.T("cambia el tema de colores")},
+		{"F5", idioma.T("cambia el CLI del chat")},
 		{"ctrl+b ←→", idioma.T("pasa de un panel a otro (o con el mouse)")},
 		{"tab", idioma.T("en el panel derecho: tareas, mapa o git")},
 		{"j/k enter", idioma.T("recorre las tareas y abre su detalle")},
@@ -377,4 +451,64 @@ func ayudaIDE() string {
 	}
 	b.WriteString("\n  " + idioma.T("cualquier tecla cierra"))
 	return b.String()
+}
+
+// cliSesion es el CLI que corre el chat de la sesión (@loom-cli, lo
+// cambia F5); sin la opción, el de siempre.
+func cliSesion(s string) string {
+	if o, err := exec.Command("tmux", "show-option", "-qv", "-t", s, "@loom-cli").Output(); err == nil {
+		if c := strings.TrimSpace(string(o)); c != "" {
+			return c
+		}
+	}
+	return cliChat()
+}
+
+// elegirChat corre en el popup de F5: lista los CLIs instalados y
+// reinicia el panel del chat con el elegido. La conversación se pierde:
+// por eso pide la tecla y no rota a ciegas.
+func elegirChat() error {
+	root, err := projectRoot()
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	s := sesionIDE(root)
+	actual := cliSesion(s)
+	var hay []string
+	for _, c := range []string{"claude", "opencode", "codex"} {
+		if _, err := exec.LookPath(c); err == nil {
+			hay = append(hay, c)
+		}
+	}
+	for i, c := range hay {
+		marca := ""
+		if c == actual {
+			marca = idioma.T(" (actual)")
+		}
+		fmt.Printf("  %d  %s%s\r\n", i+1, c, marca)
+	}
+	fmt.Print("\r\n  " + idioma.T("el chat se reinicia y pierde la conversación · esc sale") + "\r\n")
+	if st, err := term.MakeRaw(os.Stdin.Fd()); err == nil {
+		defer func() { _ = term.Restore(os.Stdin.Fd(), st) }()
+	}
+	b := make([]byte, 1)
+	if _, err := os.Stdin.Read(b); err != nil {
+		return nil
+	}
+	i := int(b[0] - '1')
+	if i < 0 || i >= len(hay) || hay[i] == actual {
+		return nil
+	}
+	p := leerPaneles(s).claude
+	if p == "" {
+		return errors.New(idioma.T("no encuentro el panel del chat · cierra la sesión y abre loom ide --cli ") + hay[i])
+	}
+	if err := tmux("respawn-pane", "-k", "-t", p, "-c", root, chatTechLead(hay[i], root, exe)); err != nil {
+		return err
+	}
+	return tmux("set-option", "-t", s, "@loom-cli", hay[i])
 }

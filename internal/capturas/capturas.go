@@ -53,6 +53,10 @@ type Pantallas struct {
 	// sin que nadie los declare. Credenciales de desarrollo, nunca reales.
 	Usuario string `json:"usuario,omitempty"`
 	Clave   string `json:"clave,omitempty"`
+	// Terminal corre una interfaz de terminal (TUI) en lugar de una web:
+	// cada ruta es una secuencia de teclas de tmux ("Tab", "j j Enter") y
+	// se captura en texto (CapturarTerminal). Levantar y URL sobran.
+	Terminal string `json:"terminal,omitempty"`
 }
 
 // Cuenta por defecto de las capturas: example.com está reservado y pasa
@@ -149,6 +153,7 @@ func (p Pantallas) Completar(o Pantallas) (Pantallas, bool) {
 	llenar(&p.Muestra, o.Muestra)
 	llenar(&p.Usuario, o.Usuario)
 	llenar(&p.Clave, o.Clave)
+	llenar(&p.Terminal, o.Terminal)
 	if len(p.Rutas) == 0 && len(o.Rutas) > 0 {
 		p.Rutas, cambio = o.Rutas, true
 	}
@@ -156,8 +161,14 @@ func (p Pantallas) Completar(o Pantallas) (Pantallas, bool) {
 }
 
 func (p Pantallas) Vacia() bool {
+	if p.EsTerminal() {
+		return false
+	}
 	return strings.TrimSpace(p.Levantar) == "" || strings.TrimSpace(p.URL) == "" || len(p.Rutas) == 0
 }
+
+// EsTerminal dice si la interfaz es de terminal: se captura en texto.
+func (p Pantallas) EsTerminal() bool { return strings.TrimSpace(p.Terminal) != "" }
 
 // Tamanios son las pantallas en que se captura cada ruta: un celular
 // (iPhone 14/15) y un escritorio. Una interfaz mobile-first también se
@@ -166,6 +177,16 @@ var Tamanios = []struct {
 	Nombre      string
 	Ancho, Alto int
 }{{"celular", 390, 844}, {"escritorio", 1280, 800}}
+
+// escala achica la foto de escritorio sin cambiar su diseño: la página se
+// acomoda a 1280 px pero la imagen sale de 960x600. El modelo paga por
+// píxel (~ancho*alto/750 tokens), así cuesta ~45% menos.
+func escala(ancho int) float64 {
+	if ancho >= 1024 {
+		return 0.75
+	}
+	return 1
+}
 
 // Espera es cuánto se le da a la app para responder: puede incluir un
 // build de producción.
@@ -192,8 +213,8 @@ func Navegador() string {
 	return ""
 }
 
-// Instalar trae chrome-headless-shell con Playwright (unos 100 MB, una
-// vez por máquina). Sin node no hay forma.
+// Instalar trae chrome-headless-shell con Playwright una vez por
+// máquina. Sin node no hay forma.
 func Instalar(ctx context.Context) error {
 	if _, err := exec.LookPath("npx"); err != nil {
 		return errors.New(idioma.T("sin navegador para capturas y sin npx para instalar uno · instala chromium o node"))
@@ -219,6 +240,22 @@ func Tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 // falla: lo primero puede ser del entorno y no del arquitecto.
 var ErrNoLevanta = errors.New(idioma.T("la app no respondió"))
 
+// SinNavegadorDelScript reconoce el script de flujos que falla porque la
+// librería que usa (Playwright, Puppeteer) no tiene su navegador
+// descargado: es del entorno, el arquitecto no lo arregla reescribiendo.
+func SinNavegadorDelScript(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := err.Error()
+	for _, m := range []string{"Executable doesn't exist", "Could not find Chrome", "Could not find Chromium", "Failed to launch the browser process", "playwright install"} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // ProbarFlujos levanta la app y corre solo la semilla y el script de
 // flujos: el error del script, con la cola de su salida, es lo que el
 // arquitecto necesita para corregirlo antes de repartir tareas. Sus PNG
@@ -236,6 +273,14 @@ func ProbarFlujos(ctx context.Context, dir string, p Pantallas, puerto int, env 
 func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []string, outDir string, rutas bool) ([]string, error, error) {
 	if p.Vacia() {
 		return nil, nil, errors.New(idioma.T("sin pantallas declaradas"))
+	}
+	if p.EsTerminal() {
+		// sin script de flujos que probar: las teclas son las rutas
+		if !rutas {
+			return nil, nil, nil
+		}
+		fotos, err := CapturarTerminal(ctx, dir, p, env, outDir)
+		return fotos, nil, err
 	}
 	nav := Navegador()
 	if nav == "" {
@@ -376,6 +421,7 @@ func capturar(ctx context.Context, nav, url, foto string, ancho, alto int) error
 		"--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
 		"--user-data-dir=" + perfil,
 		fmt.Sprintf("--window-size=%d,%d", ancho, alto),
+		fmt.Sprintf("--force-device-scale-factor=%g", escala(ancho)),
 		"--virtual-time-budget=6000",
 		"--screenshot=" + foto, url,
 	}

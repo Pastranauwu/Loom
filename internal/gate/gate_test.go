@@ -419,3 +419,14 @@ func TestFallaHoyNoRechazaSiFaltaLaPruebaNombrada(t *testing.T) {
 		t.Errorf("sin pruebas nombradas, verde es ya pasa: %+v", c)
 	}
 }
+
+func TestFallaHoyComandoRoto(t *testing.T) {
+	root := t.TempDir()
+	ctx := context.Background()
+	if c := checkFallaHoy(ctx, root, "echo x | LC_ALL=C grep -q '--- PASS: TestX'", time.Minute, false); c.OK || !strings.Contains(c.Motivo, "grep") {
+		t.Errorf("grep sin -e debe rechazarse, got %+v", c)
+	}
+	if c := checkFallaHoy(ctx, root, "echo x | grep -q -e '--- PASS: TestX'", time.Minute, false); !c.OK {
+		t.Errorf("grep con -e que no encuentra es rojo válido, got %+v", c)
+	}
+}

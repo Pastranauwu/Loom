@@ -93,7 +93,7 @@ The large model does not hand out prose: it writes the **blueprint in code**, wi
 
 **There are no stubs over existing code:** what already works is changed, not replaced. A task that touches files already present in the base commit carries its contract with `Casos:` in `como`, its `done_when` runs a new test of the new behavior, and it gets `notaCambio` instead of `notaRelleno` (`notaPara` decides by the marker). The prompt orders the agent to respect the stack, libraries and design system already there.
 
-- **Docker by default:** one Dockerfile per service, `compose.yaml` at the root (`docker compose up --build` brings everything up), `.env.example` and `.dockerignore`. Turned off by writing "sin docker" / "no docker" in the spec (a library or a CLI is not deployed). It only applies to an empty repo: over existing code it is neither required nor verified, unless the spec says "con docker" / "with docker".
+- **Docker on request:** with "with docker" / "con docker" in the spec, one Dockerfile per service, `compose.yaml` at the root (`docker compose up --build` brings everything up), `.env.example` and `.dockerignore`. Without that phrase it is neither required nor verified: a small app, a CLI or a library does not need it, and it cost the architect rounds.
 - **Web interface:** the design system the project already has; only if there is none, Tailwind and the standard library of its framework, installed with its CLI (generated components, not tokens).
 
 Tests are written by **each fill-in task** from the `Casos:` of its contract, with fakes for its dependencies (so the fill-in is a single parallel wave). A final task writes the end-to-end test: it depends on all the others and its `done_when` is `integracion`.

@@ -290,7 +290,7 @@ func (s *sesion) entrar(ctx context.Context) bool {
 func (s *sesion) capturar(url, foto string, ancho, alto int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	if _, err := s.llamar(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": ancho, "height": alto, "deviceScaleFactor": 1, "mobile": false}); err != nil {
+	if _, err := s.llamar(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{"width": ancho, "height": alto, "deviceScaleFactor": escala(ancho), "mobile": false}); err != nil {
 		return err
 	}
 	if err := s.ir(ctx, url); err != nil {

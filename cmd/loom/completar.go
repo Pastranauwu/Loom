@@ -155,7 +155,7 @@ func planearRequirements(root string, s *spec.Spec) error {
 			fmt.Fprintf(&pedido, "No tocar: %s\n", strings.Join(s.Constraints.NoTocar, ", "))
 		}
 	}
-	return planearEsqueleto(root, s, pedido.String())
+	return planearEsqueleto(root, s, pedido.String(), len(d.nuevos)+len(d.cambiados))
 }
 
 // req es un requerimiento con su id.

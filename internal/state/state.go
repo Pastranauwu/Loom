@@ -31,6 +31,10 @@ type State struct {
 	Puerto      int    `json:"puerto,omitempty"`
 	UltimoError string `json:"ultimo_error,omitempty"`
 	Pregunta    string `json:"pregunta,omitempty"`
+	// Aviso marca una tarea lista que la suite del conjunto señala como
+	// probable responsable de un fallo (ámbar en el tablero). Todo Save
+	// nuevo lo borra: reabrirla o volver a correrla lo limpia.
+	Aviso string `json:"aviso,omitempty"`
 	// Commit es el commit desde el que se creó el cuarto. Es lo que
 	// separa el trabajo propio de la tarea del que heredó de una oleada
 	// anterior, y sobrevive a que `ship` aplane su rama: sin él, una

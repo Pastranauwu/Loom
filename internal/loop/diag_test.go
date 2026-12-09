@@ -75,3 +75,24 @@ func TestGuardarLogDejaRastroYNoVersionaElVolcado(t *testing.T) {
 		t.Errorf(".gitignore = %q", ign)
 	}
 }
+
+func TestInfraCuota(t *testing.T) {
+	for _, m := range []string{
+		"APIError: Your project is temporarily rate-limited",
+		"Error 429: Too Many Requests",
+		`{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}`,
+		"ThrottlingException: Rate exceeded",
+		`{"type":"overloaded_error"}`,
+		"Quota exceeded for metric generate_content_requests",
+		"request failed with status 429",
+	} {
+		if !infraCuota(m) {
+			t.Errorf("cuota no reconocida: %q", m)
+		}
+	}
+	for _, m := range []string{"model not found", "exit status 1", "processed 1429 tokens"} {
+		if infraCuota(m) {
+			t.Errorf("no es cuota: %q", m)
+		}
+	}
+}

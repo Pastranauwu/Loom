@@ -62,7 +62,7 @@ func newRunCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&agentes, "agents", 0, "tareas en paralelo (0 = automático, hasta 16 y 3 con modelo de pago)")
-	cmd.Flags().StringVar(&ejecutor, "executor", "", "opencode o claude (por defecto, el primero disponible)")
+	cmd.Flags().StringVar(&ejecutor, "executor", "", "CLI del agente: "+strings.Join(executor.Nombres(), ", ")+" (por defecto, el primero disponible)")
 	cmd.Flags().StringVar(&modelo, "model", "", "modelo del ejecutor (por defecto, el suyo)")
 	cmd.Flags().BoolVar(&reintentar, "retry", false, "vuelve a correr también las tareas detenidas, reusando su cuarto")
 	cmd.Flags().BoolVar(&fondo, "background", false, "desprende la corrida de la terminal y devuelve el control; sigue corriendo si la cierras")
@@ -453,6 +453,26 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 	return results
 }
 
+// marcarAviso deja en ámbar las tareas listas de ids (probables
+// responsables de que el conjunto falle) y limpia la marca de las demás
+// aprobadas: la suite que vuelve a pasar la borra.
+func marcarAviso(root string, aprobadas []task.Task, ids []string, fallo string) {
+	for _, t := range aprobadas {
+		st, err := state.Get(root, t.ID)
+		if err != nil || st.Estado != state.Lista {
+			continue
+		}
+		aviso := ""
+		if slices.Contains(ids, t.ID) {
+			aviso = idioma.T("el conjunto falla · ") + fallo + " · loom reparar " + t.ID
+		}
+		if st.Aviso != aviso {
+			st.Aviso = aviso
+			_ = state.Save(root, st)
+		}
+	}
+}
+
 // suiteDeOla corre la suite completa sobre lo integrado al cerrar una
 // oleada y avisa de los fallos que la base no tenía, con la probable
 // responsable: fresca, y antes de que otras tareas se apoyen en ella.
@@ -472,8 +492,11 @@ func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas [
 	if cfg.TimeoutPruebas > 0 {
 		timeout = time.Duration(cfg.TimeoutPruebas) * time.Second
 	}
+	inicioSuite := time.Now()
 	f := ship.FalloDeConjunto(ctx, filepath.Join(room.Dir(root), "_integra"), room.IntegrationBranch, cfg.Base, pruebas, timeout)
+	state.Etapa(root, "_integra", "suite_ola", inicioSuite)
 	if f == nil {
+		marcarAviso(root, aprobadas, nil, "")
 		return nil
 	}
 	cuales := strings.Join(f.Nombres, ", ")
@@ -490,6 +513,7 @@ func suiteDeOla(ctx context.Context, root string, cfg config.Config, aprobadas [
 		out.Line(idioma.T("⚠ cada tarea pasó sola pero el conjunto falla · %s"), cuales)
 		if ids := responsables(aprobadas, f.Pruebas); len(ids) > 0 {
 			out.Line(idioma.T("· probable responsable: %s (toca el código que esa prueba cubre) · reábrela con loom reparar"), strings.Join(ids, ", "))
+			marcarAviso(root, aprobadas, ids, cuales)
 		}
 		return nil
 	}
@@ -1171,13 +1195,13 @@ func modeloExaminador(cfg config.Config, ex executor.Executor) string {
 
 // medioPorDefecto es el modelo de los roles que corren por tarea cuando
 // config.yml no declara `modelos:`. Con "" claude usa el default de la
-// cuenta, que puede ser el de frontera. Id y no alias: el alias puede ir
-// una versión atrás. Los otros CLIs no tienen un medio fijo: "".
+// cuenta, que puede ser el de frontera: cada CLI declara el suyo en
+// executor.Capacidades.ModeloMedio.
 func medioPorDefecto(ex executor.Executor) string {
-	if ex != nil && ex.Name() == "claude" {
-		return "claude-sonnet-5-5"
+	if ex == nil {
+		return ""
 	}
-	return ""
+	return executor.Caps(ex.Name()).ModeloMedio
 }
 
 // correrUno ejecuta una tarea completa: cuarto, esclusa de estado,
@@ -1196,7 +1220,9 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 	_, errCuarto := os.Stat(filepath.Join(room.Dir(root), t.ID))
 	reusaCuarto := errCuarto == nil
 
+	inicioCuarto := time.Now()
 	r, err := room.Ensure(ctx, root, t.ID, base)
+	state.Etapa(root, t.ID, "cuarto", inicioCuarto) // incluye dependencias, que también se anotan solas
 	if err != nil {
 		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "detenida", Motivo: err.Error()}
 	}
@@ -1390,6 +1416,10 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "detenida", Motivo: err.Error(), Tokens: tokens}
 	}
 
+	// La vida entera de la tarea (escalado, reanudar, reparar), como el historial.
+	if as, _ := loop.ReadAttempts(root, t.ID); len(as) > outcome.Intentos {
+		outcome.Intentos = len(as)
+	}
 	if outcome.Verde {
 		_ = state.Save(root, state.State{ID: t.ID, Estado: state.Lista, Intentos: outcome.Intentos, Rama: r.Rama, Puerto: r.Puerto, Commit: r.Commit, Sesion: outcome.Sesion, UltimoTurno: outcome.UltimoTurno})
 		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "lista", Intentos: outcome.Intentos, Tokens: tokens}
@@ -1409,7 +1439,7 @@ var agotados sync.Map
 // proveedorDe es la cuenta que paga un modelo: en opencode, lo que va
 // antes de la barra ("google/gemini-…"); en claude y codex, el CLI.
 func proveedorDe(ex executor.Executor, modelo string) string {
-	if p, _, ok := strings.Cut(modelo, "/"); ok && ex.Name() == "opencode" {
+	if p, _, ok := strings.Cut(modelo, "/"); ok && executor.Caps(ex.Name()).ProveedorEnModelo {
 		return p
 	}
 	return ex.Name()

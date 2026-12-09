@@ -58,7 +58,7 @@ func newPlanCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&modelo, "model", "", "modelo del planificador (por defecto, el suyo)")
-	cmd.Flags().StringVar(&ejecutor, "executor", "", "opencode o claude (por defecto, el primero disponible)")
+	cmd.Flags().StringVar(&ejecutor, "executor", "", "CLI del agente: "+strings.Join(executor.Nombres(), ", ")+" (por defecto, el primero disponible)")
 	cmd.Flags().StringVar(&exportSpec, "export-spec", "", "exporta la propuesta como archivo de especificación declarativa (ej. loom.spec.yml)")
 	cmd.Flags().BoolVar(&aprobar, "approve", false, "crea las tareas sin preguntar")
 	return cmd
@@ -207,6 +207,11 @@ func runPlan(frase, modelo, ejecutor, exportSpec string, aprobar bool) error {
 	for _, p := range props {
 		elegidas[p.ID] = true
 	}
+	pesos := make([]string, len(borradores))
+	for i, b := range borradores {
+		pesos[i] = b.Peso
+	}
+	avisarEstimacion(root, pesos)
 	if !aprobar {
 		if !isTerminal(os.Stdin) {
 			out.Line(idioma.T("sin confirmación interactiva · usa --approve para crearlas"))
@@ -651,12 +656,18 @@ func (g generadorPlan) Generar(ctx context.Context, prompt string) (string, erro
 // esperarPlan corre el planificador mostrando el tiempo que lleva y sus
 // avances: en la TUI bajo el spinner, en --plain como líneas.
 func esperarPlan(titulo string, trabajo func(avance func(string)) error) error {
+	root, _ := projectRoot()
+	anotar, cerrar := tui.AnotarAvance(root, titulo)
+	defer cerrar()
+	conAnotar := func(avance func(string)) func(string) {
+		return func(s string) { anotar(s); avance(s) }
+	}
 	if esTUI() {
-		return tui.EsperarConAvances(titulo, trabajo)
+		return tui.EsperarConAvances(titulo, func(avance func(string)) error { return trabajo(conAnotar(avance)) })
 	}
 	out.Line("· %s", titulo)
 	inicio := time.Now()
-	return trabajo(func(s string) { out.Line("  %s · %s", tui.Duracion(time.Since(inicio)), s) })
+	return trabajo(conAnotar(func(s string) { out.Line("  %s · %s", tui.Duracion(time.Since(inicio)), s) }))
 }
 
 // planGuardado reusa la respuesta cruda del planificador mientras el

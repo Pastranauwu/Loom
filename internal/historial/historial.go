@@ -343,6 +343,7 @@ func Apartar(root, nombre string, ids []string) (int, error) {
 			{filepath.Join(config.TasksDir(root), id+".md"), filepath.Join(dest, "tasks", id+".md")},
 			{filepath.Join(state.Dir(root), id+".json"), filepath.Join(dest, "state", id+".json")},
 			{filepath.Join(loop.RunsDir(root), id), filepath.Join(dest, "runs", id)},
+			{filepath.Join(state.EtapasDir(root), id+".jsonl"), filepath.Join(dest, "runs", "_etapas", id+".jsonl")},
 		} {
 			if _, err := os.Stat(par[0]); err != nil {
 				continue

@@ -55,10 +55,17 @@ func lenguajeEstricto(archivo string) string {
 
 // Estricto es el paso `estricto` para quien no entrega todavía (el bucle
 // y la verificación del esqueleto): un hallazgo por línea, "" si no hay.
+// Suma el ruido que frena: un comentario largo que solo veía `ship`
+// costaba una tarea entera para recortarlo.
 func Estricto(diff string, t task.Task) string {
 	var b strings.Builder
 	for _, h := range escanearEstricto(diff, t) {
 		b.WriteString("- " + resumenHallazgos([]Hallazgo{h}) + "\n")
+	}
+	for _, h := range escanearRuido(diff, nil) {
+		if h.Tipo != "contrato del esqueleto" {
+			b.WriteString("- " + resumenHallazgos([]Hallazgo{h}) + "\n")
+		}
 	}
 	return b.String()
 }

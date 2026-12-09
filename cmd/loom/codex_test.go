@@ -48,18 +48,21 @@ func TestEjecutorParaGemini(t *testing.T) {
 func TestArquitectosEconomicoSoloSobreArquitecturaExistente(t *testing.T) {
 	cfg := config.Config{Modelos: map[string]string{"liviana": "haiku", "media": "sonnet", "pesada": "opus"}}
 	cfg.ArquitectoEconomico = false
-	if m, r := arquitectos(cfg, true); m != "opus" || r != "" {
+	if m, r := arquitectos(cfg, true, 1); m != "opus" || r != "" {
 		t.Errorf("apagado: %q respaldo %q, quiero opus sin respaldo", m, r)
 	}
 	cfg.ArquitectoEconomico = true
-	if m, r := arquitectos(cfg, true); m != "sonnet" || r != "opus" {
+	if m, r := arquitectos(cfg, true, 1); m != "sonnet" || r != "opus" {
 		t.Errorf("cambio incremental: %q respaldo %q, quiero sonnet y opus de respaldo", m, r)
 	}
-	if m, r := arquitectos(cfg, false); m != "opus" || r != "" {
+	if m, r := arquitectos(cfg, false, 1); m != "opus" || r != "" {
 		t.Errorf("proyecto nuevo: %q respaldo %q, quiero opus directo", m, r)
 	}
+	if m, r := arquitectos(cfg, true, cambiosGrandes); m != "opus" || r != "" {
+		t.Errorf("cambio grande: %q respaldo %q, quiero opus directo", m, r)
+	}
 	cfg.Modelos["media"] = "opus"
-	if m, r := arquitectos(cfg, true); m != "opus" || r != "" {
+	if m, r := arquitectos(cfg, true, 1); m != "opus" || r != "" {
 		t.Errorf("mismo modelo en los dos pesos: %q respaldo %q", m, r)
 	}
 }

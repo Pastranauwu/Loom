@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/state"
 )
 
 // Snapshot es una fotografía de las métricas en un momento dado. Cada
@@ -108,10 +109,14 @@ func Comparar(prev *Metricas, curr Metricas) Tendencia {
 }
 
 // Reporte es lo que `report` muestra: las métricas actuales y su
-// tendencia frente a la corrida anterior.
+// tendencia frente a la corrida anterior, y cuánto tardó cada etapa (de la
+// más lenta a la más rápida; null si ninguna corrida la midió).
 type Reporte struct {
-	Metricas  Metricas  `json:"metricas"`
-	Tendencia Tendencia `json:"tendencia"`
+	Metricas  Metricas           `json:"metricas"`
+	Tendencia Tendencia          `json:"tendencia"`
+	Etapas    []state.TotalEtapa `json:"etapas"`
+	// Reintentos son las tareas que pidieron más de un intento y por qué.
+	Reintentos []Reintento `json:"reintentos"`
 }
 
 // flecha compara dos valores redondeados a un decimal: ↑ subió, ↓ bajó,

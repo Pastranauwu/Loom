@@ -10,6 +10,8 @@ func init() {
 var internos = map[string]string{
 	"el revisor rechazó dos veces seguidas lo mismo (%s) · el agente no lo resuelve solo · si ese caso dejó de valer, ponlo en Obsoleto: del contrato; si sigue valiendo, dile en el contrato que no lo cambie": "the reviewer rejected the same thing twice in a row (%s) · the agent will not solve it alone · if that case no longer holds, put it in the contract's Obsolete:; if it still holds, tell the contract not to change it",
 	"sin navegador para capturas y sin npx para instalar uno · instala chromium o node":                                                                                                                         "no browser for screenshots and no npx to install one · install chromium or node",
+	"sin tmux · instálalo para capturar la interfaz de terminal":                                                                                                                                                "no tmux · install it to capture the terminal UI",
+	"no se pudo abrir la terminal · %s":              "could not open the terminal · %s",
 	"no se pudo instalar chrome-headless-shell · %s": "could not install chrome-headless-shell · %s",
 	"la app no respondió":                            "the app did not respond",
 	"sin pantallas declaradas":                       "no screens declared",

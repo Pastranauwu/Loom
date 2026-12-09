@@ -138,3 +138,15 @@ func TestDiccionarioUnaSkillPorNecesidad(t *testing.T) {
 		}
 	}
 }
+
+func TestTocaTUI(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "vista.go"), []byte("package x\nimport tea \"github.com/charmbracelet/bubbletea\"\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "calc.go"), []byte("package x\nimport \"strings\"\n"), 0o644)
+	if !TocaTUI(dir, []string{"vista.go"}) {
+		t.Fatal("bubbletea es TUI")
+	}
+	if TocaTUI(dir, []string{"calc.go"}) {
+		t.Fatal("strings no es TUI")
+	}
+}

@@ -3,6 +3,60 @@
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
 ## Sin publicar
+
+- **Un 429 del arquitecto ya no se lee como sesión muerta (`rechazoProveedor`):** cuota o tope de gasto llegan con cero turnos; antes se relanzaba el prompt entero y se pagaba el mismo rechazo.
+- **Dos corridas ya no se pisan la marca (`marcarCorrida`, `pidsDe`):** `corrida.pid` guarda un pid por línea; antes la segunda corrida borraba la de la primera, la siguiente tomaba sus tareas `en_curso` por interrumpidas y dos agentes trabajaban el mismo cuarto. `loom stop` para todas.
+- **El ruido que frena la entrega se ve en el intento (`ship.Estricto`):** comentario narrativo, código comentado, prints de depuración y marcas humanas son rojo en el intento verde y en el esqueleto, no solo en `ship`; recortar un comentario costaba una tarea pagada.
+- **Panel de avance compacto:** título y pasos en una línea al ancho, el error en rojo con dos líneas; títulos del arquitecto cortos (`arquitecto · corrige 1/2 · <modelo sin proveedor>`).
+
+## v2.13.8 (9 dic 2026)
+
+- **Contratos como recursos MCP (`mcp.Recursos`, `recursosLoom`):** `loom mcp` sirve cada tarea como `loom://task/T-00N` (contrato + estado). `resources/list` y `resources/read`; tras una llamada que agrega o quita tareas avisa con `notifications/resources/list_changed`. Sin `subscribe`: lo que cambia una corrida en segundo plano se ve al releer.
+- **Estimación antes de pagar (`metrics.Estimar`, `avisarEstimacion`):** `plan` y `apply` dicen minutos de agente y dólares del lote, con la mediana por peso de las tareas previas del repo, archivadas incluidas.
+- **Por qué se reintentó, en `loom report` (`metrics.Reintentos`, `Attempt.Fallo`):** cada tarea con dos o más intentos lista sus causas sin repetir: línea del fallo de `listo_cuando`, revisor, agente o fuera de alcance. También en `--json` (`reintentos`).
+
+## v2.13.7 (9 dic 2026)
+- **Un 429 a media tarea no gasta intento (`infraCuota`):** aunque el agente ya haya gastado tokens, espera 1, 5 y 15 min y el siguiente intento continúa el `wip:`; antes solo se repetía si el agente no había llegado al modelo.
+- **Tope de gasto temporal no es sin saldo (`executor.SinSaldo`):** "temporarily rate-limited … wait before retrying" se espera; antes cortaba la corrida con "recarga la cuenta".
+
+## v2.13.6 (8 dic 2026)
+- **Intentos de la vida entera en estado y resumen (`correrUno`):** se cuentan desde `attempts.jsonl`, como el historial; antes solo los del último `loop.Run` y una tarea escalada con 5 intentos decía 1. El tope por corrida sigue siendo `limite_intentos` por `loop.Run`; escalar, reanudar y reparar suman.
+- **Capturas de interfaces de terminal, en texto (`pantallas.terminal`, `CapturarTerminal`):** el arquitecto declara el comando de la TUI y, por pantalla, las teclas desde cero; loom la corre en un tmux propio a 80x24 y 120x40 y guarda `capture-pane` en .txt. El revisor visual las lee en el prompt (sin imágenes, sin navegador), el PR las trae en bloques de código y el arquitecto las ve antes de planear. Una tarea cuenta como interfaz si sus archivos importan una librería de TUI (`skills.TocaTUI`). Sin tmux, se avisa y se sigue.
+
+## v2.13.5 (8 dic 2026)
+- **Ámbar para la probable responsable (`marcarAviso`, `state.Aviso`):** si la suite del conjunto falla y no hay una sola responsable que reparar sola, las tareas señaladas quedan listas pero en ámbar en el tablero (TUI, `loom board`, MCP) con el fallo y `loom reparar <id>`; antes se veían verdes. La suite verde o volver a correrla quita la marca.
+
+## v2.13.4 (8 dic 2026)
+- **Verde con stubs vivos es rojo (`stubsPendientes`):** un archivo del alcance que todavía lanza `loom: sin implementar` tumba el intento aunque `listo_cuando` pase; antes una prueba débil dejaba en verde una interfaz con stubs que tumbaban la app al integrar.
+- **Límite de cuota en más formas (`infraCuota`):** rate-limited, RESOURCE_EXHAUSTED, throttling, overloaded y variantes de 429 esperan 1, 5 y 15 min sin gastar intento.
+- **Arquitecto pesado en cambios grandes (`cambiosGrandes`):** con 4 o más requerimientos nuevos o cambiados el esqueleto va al planificador aunque haya `ARCHITECTURE.md`; los cambios chicos siguen en el modelo medio.
+
+## v2.13.3 (8 dic 2026)
+- **`listo_cuando` mal escrito se detecta (`task.ComandoRoto`):** un error de uso de grep, sed o sh (p. ej. patrón que empieza con `-` sin `-e`) ya no pasa la esclusa como "falla hoy", y en el bucle detiene la tarea sin reintentar ni escalar.
+- **F5 cambia el CLI del chat dentro de `loom ide`:** elige con el número; reinicia el panel del chat.
+- **chore, docs, refactor, build, ci y style con color propio en GIT.**
+- **Avance del planificador sin desbordes:** el título se parte al ancho y quedan 3 pasos de una línea.
+
+## v2.13.2 (8 dic 2026)
+- **Detalle de tarea legible:** el "porque" sale en frases cortas, una por línea (el planificador y el arquitecto ahora las piden así), y `listo_cuando` se lee como "pasa TestX en ./pkg" con el comando real debajo, sin el prefijo de `verificar`.
+- **Avance mientras planea:** el planificador, el arquitecto y demás esperas dejan su avance en `.loom/avance.log` y el panel de tareas de `loom ide` lo muestra.
+- **Colores por tipo de commit en GIT:** test y perf en ámbar, wip apagado; chore y docs en tinta normal.
+- **`ALERT` solo si una tarea se detiene:** terminar o aparecer una tarea es `UPDATE`.
+- **`.loom/.gitignore` completo:** `init` y `apply` agregan lo que falte (pr, logs, `*-crudo.json`, pids).
+- **`loom ide --cli`** elige claude, opencode o codex; la rueda del ratón llega directa al chat cuando éste pide el ratón.
+
+## v2.13.1 (8 dic 2026)
+- **Capturas de escritorio más baratas:** se toman a escala 0.75 (`escala`): la página se acomoda a 1280 px y la imagen sale de 960x600, ~45% menos tokens por foto sin cambiar el diseño.
+- **Sin agent-browser:** capturas y script de flujos usan solo chrome-headless-shell de Playwright (el motor, sin interfaz); `install.sh` lo baja con `npx playwright install chromium-headless-shell`.
+
+## v2.13.0 (8 dic 2026)
+- **agent-browser para capturas y flujos:** `Navegador` usa el Chrome que baja `agent-browser install`, `Instalar` lo prefiere a Playwright, el arquitecto escribe el script de flujos con agent-browser si está, `doctor` muestra el navegador y `install.sh` instala agent-browser si hay npm (`LOOM_SIN_NAVEGADOR=1` lo salta)
+- **`loom ide` sin Claude Code:** si `claude` no está, el chat del conductor arranca con opencode (agente `loom-techlead`, permisos por herramienta) o codex, ambos con el MCP de loom y el mismo prompt de rol.
+- **Capacidades por CLI (`executor.Caps`):** el orquestador ya no compara nombres de CLI para decidir sesión, consulta previa del arquitecto, imágenes o modelo por defecto; la ayuda de `--executor` lista los CLIs reales.
+- **Docker solo a pedido:** el arquitecto ya no escribe `compose.yaml`, Dockerfiles ni `.dockerignore` salvo que el spec diga "con docker" o "with docker" (antes era por defecto en un repo vacío y "with docker" en inglés no se reconocía). Una app chica, un CLI o una librería no los necesitan y costaban rondas.
+- **El arquitecto no paga rondas por formato ni por entorno:** los bloques `/** */` y las variantes de `Idea:`/`Casos:` se normalizan en disco antes de verificar, y un script de flujos que falla por falta de navegador se avisa en vez de devolverse.
+- **Fallos de proveedor más finos:** un modelo inexistente, una key inválida o un CLI sin login cortan al instante y relevan de proveedor (antes esperaban 25 s); un límite de cuota de codex u opencode espera 1, 5 y 15 min sin gastar intento.
+- **Tiempo por etapa:** cada corrida anota en `.loom/runs/_etapas/<id>.jsonl` cuánto tardó cada etapa: del arquitecto (cuarto, capturas, suite base, consulta, cada vuelta del modelo, dependencias, verificación, flujos, estricto) y de cada tarea (cuarto, dependencias, agente, `listo_cuando`, revisor) y la suite de cada oleada. `loom report` muestra la etapa más lenta y `--json` trae todas (`etapas`).
 - **GIF del README sobre `loom ide`:** recorre el ide entero: conductor, tablero en vivo con dos agentes, detalle de una tarea, mapa con las tareas en obra, `ship --all` dentro del ide, grafo de git, tablero completo (F3), ayuda (F1) y consumo.
 - **`loom ide` en inglés de punta a punta:** los pasos y detalles de `ship` (esclusa, rama de entrega, integradas, aceptación…), las ventanas de consumo (semanal, mensual), los campos y el estado del detalle de una tarea y la fecha del grafo de git (ahora `AAAA-MM-DD`, sin depender del locale) salían en español. La cabecera ya no muestra el hostname mientras claude no pone su título.
 - **El detalle de una tarea en curso dice que corre:** con el primer intento en marcha mostraba "la tarea todavía no corre" (el intento se anota al terminar).

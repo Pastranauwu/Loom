@@ -99,10 +99,39 @@ type Result struct {
 	Sesion string `json:"sesion,omitempty"`
 }
 
+// Capacidades es lo que un CLI soporta más allá de Run. El orquestador
+// pregunta aquí en vez de comparar nombres: un CLI nuevo se suma con su
+// fila en capacidades, sin tocar cmd/loom.
+type Capacidades struct {
+	// Sesion: retoma una conversación con Request.Sesion. codex no: corre
+	// con --ephemeral y no guarda sesión.
+	Sesion bool
+	// Consulta: el arquitecto pregunta primero qué hará y escribe el
+	// esqueleto en la misma sesión. Exige Sesion.
+	Consulta bool
+	// ProveedorEnModelo: el modelo trae la cuenta que paga antes de la
+	// barra ("google/gemini-…"); si no, paga el CLI.
+	ProveedorEnModelo bool
+	// VeImagenes: el modelo por defecto del CLI acepta capturas.
+	VeImagenes bool
+	// ModeloMedio es el modelo de los roles por tarea cuando config.yml no
+	// declara `modelos:`. "" deja el default del CLI.
+	ModeloMedio string
+}
+
+var capacidades = map[string]Capacidades{
+	"claude":   {Sesion: true, Consulta: true, VeImagenes: true, ModeloMedio: "claude-sonnet-5-5"},
+	"opencode": {Sesion: true, ProveedorEnModelo: true},
+	"codex":    {VeImagenes: true},
+}
+
+// Caps devuelve las capacidades del CLI; uno desconocido no soporta nada.
+func Caps(cli string) Capacidades { return capacidades[cli] }
+
 // ContinuaSesion dice si el CLI retoma una conversación con
 // Request.Sesion. Quien manda un prompt recortado por continuar pregunta
-// aquí antes. codex no: corre con --ephemeral y no guarda sesión.
-func ContinuaSesion(cli string) bool { return cli == "claude" || cli == "opencode" }
+// aquí antes.
+func ContinuaSesion(cli string) bool { return Caps(cli).Sesion }
 
 // ErrTope es una invocación cortada por Request.TopeUSD: no se arregla
 // reintentando con el mismo tope.
@@ -188,6 +217,11 @@ func run(ctx context.Context, req Request, name string, args ...string) (string,
 // colgado de ellas.
 func SinSaldo(msg string) bool {
 	m := strings.ToLower(msg)
+	// "temporarily rate-limited ... wait before retrying": el tope frena un
+	// rato, no se agotó; lo espera el bucle (loop.infraCuota)
+	if strings.Contains(m, "temporarily") || strings.Contains(m, "wait before retrying") {
+		return false
+	}
 	for _, s := range []string{"insufficient account funds", "insufficient funds", "insufficient balance", "credit balance is too low", "payment required",
 		// el tope de gasto o la cuota del mes agotados llegan como 429, no 402
 		"spending cap", "exceeded your current quota", "insufficient_quota"} {

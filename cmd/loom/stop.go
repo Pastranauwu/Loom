@@ -23,36 +23,72 @@ func entregaPath(root string) string {
 	return filepath.Join(root, ".loom", "entrega.pid")
 }
 
-// marcarCorrida anota este proceso como la corrida viva y devuelve con
-// qué soltarla. Si ya está anotado (up que llama a run), no hace nada:
-// así el run de adentro no borra la marca antes de que up entregue.
-func marcarCorrida(root string) func() {
-	pid := strconv.Itoa(os.Getpid())
-	if b, err := os.ReadFile(corridaPath(root)); err == nil && strings.TrimSpace(string(b)) == pid {
-		return func() {}
+// pidsDe lee una marca: un pid por línea. Dos `run` a la vez son
+// válidos (cada uno con sus tareas) y cada uno deja el suyo.
+func pidsDe(marca string) []int {
+	b, _ := os.ReadFile(marca)
+	var pids []int
+	for _, l := range strings.Fields(string(b)) {
+		if n, err := strconv.Atoi(l); err == nil {
+			pids = append(pids, n)
+		}
 	}
-	if os.WriteFile(corridaPath(root), []byte(pid), 0o644) != nil {
+	return pids
+}
+
+func escribirPids(marca string, pids []int) error {
+	if len(pids) == 0 {
+		return os.Remove(marca)
+	}
+	var b strings.Builder
+	for _, p := range pids {
+		b.WriteString(strconv.Itoa(p) + "\n")
+	}
+	return os.WriteFile(marca, []byte(b.String()), 0o644)
+}
+
+// marcarCorrida suma este proceso a las corridas vivas y devuelve con
+// qué soltarlo. Si ya está anotado (up que llama a run), no hace nada:
+// así el run de adentro no borra la marca antes de que up entregue.
+// Antes pisaba el pid de la otra corrida, y el segundo `run` se creía
+// solo y retomaba las tareas en_curso del primero: dos agentes en un
+// cuarto.
+// ponytail: leer-y-escribir sin candado; dos arranques en el mismo
+// milisegundo pueden perder un pid.
+func marcarCorrida(root string) func() {
+	pid := os.Getpid()
+	var vivos []int
+	for _, p := range pidsDe(corridaPath(root)) {
+		if p == pid {
+			return func() {}
+		}
+		if esLoom(p) {
+			vivos = append(vivos, p)
+		}
+	}
+	if escribirPids(corridaPath(root), append(vivos, pid)) != nil {
 		return func() {}
 	}
 	return func() {
-		if b, err := os.ReadFile(corridaPath(root)); err == nil && strings.TrimSpace(string(b)) == pid {
-			_ = os.Remove(corridaPath(root))
+		var resto []int
+		for _, p := range pidsDe(corridaPath(root)) {
+			if p != pid {
+				resto = append(resto, p)
+			}
 		}
+		_ = escribirPids(corridaPath(root), resto)
 	}
 }
 
 // otraCorridaViva reporta si hay otra corrida de loom trabajando en
-// este repo: corrida.pid apunta a un proceso que existe y no es este.
+// este repo: corrida.pid anota un proceso que existe y no es este.
 func otraCorridaViva(root string) bool {
-	b, err := os.ReadFile(corridaPath(root))
-	if err != nil {
-		return false
+	for _, p := range pidsDe(corridaPath(root)) {
+		if p != os.Getpid() && esLoom(p) {
+			return true
+		}
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil || pid == os.Getpid() {
-		return false
-	}
-	return esLoom(pid)
+	return false
 }
 
 func newStopCmd() *cobra.Command {
@@ -69,20 +105,16 @@ func newStopCmd() *cobra.Command {
 			// una su marca: loom stop para las dos
 			var paradosPids []int
 			for _, marca := range []string{corridaPath(root), entregaPath(root)} {
-				b, err := os.ReadFile(marca)
-				if err != nil {
-					continue
-				}
-				pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
-				if err != nil || !esLoom(pid) {
-					_ = os.Remove(marca)
-					continue
-				}
-				if err := pararProceso(pid); err != nil {
-					return errors.New(idioma.T("no se pudo parar la corrida ") + strconv.Itoa(pid) + " · " + err.Error())
+				for _, pid := range pidsDe(marca) {
+					if !esLoom(pid) {
+						continue
+					}
+					if err := pararProceso(pid); err != nil {
+						return errors.New(idioma.T("no se pudo parar la corrida ") + strconv.Itoa(pid) + " · " + err.Error())
+					}
+					paradosPids = append(paradosPids, pid)
 				}
 				_ = os.Remove(marca)
-				paradosPids = append(paradosPids, pid)
 			}
 			if len(paradosPids) == 0 {
 				out.Line(idioma.T("no hay corrida en curso"))

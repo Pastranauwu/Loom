@@ -88,6 +88,7 @@ as bridge_<name>_<tool> and reloaded on every request.`,
 				return err
 			}
 			mcp.Instructions = instruccionesMCP
+			mcp.Recursos = recursosLoom
 			return mcp.Serve(os.Stdin, os.Stdout, "loom", version, mcpTools(exe), bridgeTools)
 		},
 	}
@@ -221,7 +222,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
-		{Name: "loom_board", Description: "Task board, compact. The first call lists every task; later calls return only what changed since the last one (or 'no changes'). Pass full to list everything again. Pass wait (seconds, up to 600) to sleep until an ALERT: a task finished, a task stopped and needs you, or the run ended. Progress inside a task (attempts, phases) does not wake you. Loop on it until the run ends: every other poll costs you a full turn.",
+		{Name: "loom_board", Description: "Task board, compact. The first call lists every task; later calls return only what changed since the last one (or 'no changes'). Pass full to list everything again. Pass wait (seconds, up to 600) to sleep until something worth a turn: UPDATE when a task finished or appeared, ALERT when a task stopped and needs you, or the run ended. Progress inside a task (attempts, phases) does not wake you. Loop on it until the run ends: every other poll costs you a full turn.",
 			Schema: schema(map[string]string{"full": "boolean:list every task again", "wait": "number:seconds to block until a task changes (max 600)"}),
 			Call: func(a map[string]any) (string, error) {
 				dir, err := projectDir(a)
@@ -249,7 +250,11 @@ func mcpTools(exe string) []mcp.Tool {
 					if err != nil || fin != "" || alerta || time.Now().After(hasta) {
 						if espera > 0 && !on(a, "full") && err == nil {
 							if al := alertasBoard(d); al != "" {
-								d = "ALERT · " + al
+								// ALERT solo si algo pide al humano; terminar bien es UPDATE
+								d = "UPDATE · " + al
+								if strings.Contains(al, "needs you") {
+									d = "ALERT · " + al
+								}
 							} else if !quieto {
 								avance = d
 							}
@@ -555,13 +560,50 @@ func corridasDir(dir string) string {
 
 // bridgeTools reads the manifests of the server's repo on every request:
 // a bridge written by loom_wrap is callable without restarting the server.
-func bridgeTools() []mcp.Tool {
+// raizMCP es el proyecto del servidor: la raíz del repo o, fuera de uno, el cwd.
+func raizMCP() string {
 	dir, err := os.Getwd()
 	if err != nil {
-		return nil
+		return ""
 	}
 	if root, err := config.RepoRoot(dir); err == nil {
 		dir = root
+	}
+	return dir
+}
+
+// recursosLoom sirve cada contrato con su estado como recurso loom://task/T-00N:
+// el cliente lo adjunta (@ en Claude Code) sin gastar una llamada a loom_task_show.
+func recursosLoom() []mcp.Resource {
+	root := raizMCP()
+	dir := config.TasksDir(root)
+	ts, _ := task.List(dir)
+	rs := make([]mcp.Resource, 0, len(ts))
+	for _, t := range ts {
+		id := t.ID
+		st, _ := state.Get(root, id)
+		rs = append(rs, mcp.Resource{URI: "loom://task/" + id, Name: id, MimeType: "text/markdown",
+			Description: t.Titulo + " · " + st.Estado,
+			Read: func() (string, error) {
+				data, err := os.ReadFile(task.Path(dir, id))
+				if err != nil {
+					return "", err
+				}
+				st, err := state.Get(root, id)
+				if err != nil {
+					return "", err
+				}
+				js, _ := json.MarshalIndent(st, "", "  ")
+				return string(data) + "\n<!-- state -->\n```json\n" + string(js) + "\n```\n", nil
+			}})
+	}
+	return rs
+}
+
+func bridgeTools() []mcp.Tool {
+	dir := raizMCP()
+	if dir == "" {
+		return nil
 	}
 	ms, _ := wrap.List(dir)
 	var tools []mcp.Tool

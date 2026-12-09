@@ -336,3 +336,26 @@ func TestParcheVerdeHaceCommitYRojoDeshace(t *testing.T) {
 		t.Fatalf("quedó sucio: %s", s)
 	}
 }
+
+func TestRecursosLoomSirvenContratoYEstado(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(config.TasksDir(root), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := task.Save(config.TasksDir(root), task.Task{ID: "T-001", Titulo: "suma", ListoCuando: "go test ./..."}); err != nil {
+		t.Fatal(err)
+	}
+	viejo, _ := os.Getwd()
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(viejo)
+	rs := recursosLoom()
+	if len(rs) != 1 || rs[0].URI != "loom://task/T-001" || !strings.Contains(rs[0].Description, "pendiente") {
+		t.Fatalf("recursos = %+v", rs)
+	}
+	txt, err := rs[0].Read()
+	if err != nil || !strings.Contains(txt, "go test ./...") || !strings.Contains(txt, `"estado": "pendiente"`) {
+		t.Fatalf("lectura = %q, %v", txt, err)
+	}
+}

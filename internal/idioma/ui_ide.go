@@ -14,7 +14,7 @@ var ide = map[string]string{
 	"tab cambia · j/k o rueda desplaza · g/G inicio/fin":                                             "tab switches · j/k or wheel scrolls · g/G top/bottom",
 	"sin tareas · pídele a Claude un spec":                                                           "no tasks · ask Claude for a spec",
 	"falta tmux · instálalo (pacman -S tmux, apt install tmux, brew install tmux) y repite loom ide": "tmux is missing · install it (pacman -S tmux, apt install tmux, brew install tmux) and run loom ide again",
-	"falta claude · instala Claude Code y repite loom ide":                                           "claude is missing · install Claude Code and run loom ide again",
+	"falta un CLI de agente · instala claude, opencode o codex y repite loom ide":                    "no agent CLI found · install claude, opencode or codex and run loom ide again",
 	"ocultar": "hide",
 	"volver":  "back",
 	"no instalado · loom ide no va a poder abrirse":                                           "not installed · loom ide will not open",
