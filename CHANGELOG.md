@@ -4,6 +4,8 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.10 (9 dic 2026)
+
 - **`tests_pasaron` ya no queda en null con todo verde (`ParseTestCounts`):** pytest, jest y vitest omiten "failed" cuando es cero y la regex exigía los dos; también cuenta `go test -v` (`--- PASS:` / `--- FAIL:` de primer nivel). `go test` sin `-v` sigue en null: no imprime cuántas pruebas corrió.
 
 ## v2.13.9 (9 dic 2026)
