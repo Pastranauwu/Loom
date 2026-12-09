@@ -103,13 +103,13 @@ Casi todos los paquetes y `cmd/loom` tienen su propio `CLAUDE.md` con sus advert
 
 ## 5. Estado
 
-Versión actual: **v2.13.6**. Historial por versión en `CHANGELOG.md`.
+Versión actual: **v2.13.7**. Historial por versión en `CHANGELOG.md`.
 
 `go test ./...` y `go vet ./...` pasan. Eso cubre pruebas unitarias; no significa que cada flujo esté probado con agentes reales.
 
-**Verificado de punta a punta con agentes reales (v1.0):** `loom up "<petición>" --agentes 3 --ship` sobre un repo Go vacío, más `init`, `doctor`, `check`, `plan --aprobar`, `run`, `ship T-00N`, `ship --todas`, `board`, `report`, `standup`. El esqueleto con pruebas del arquitecto corrió en un monorepo Python + frontend.
+**Verificado de punta a punta con agentes reales (v1.0):** `loom up "<petición>" --agentes 3 --ship` sobre un repo Go vacío, más `init`, `doctor`, `check`, `plan --aprobar`, `run`, `ship T-00N`, `ship --todas`, `board`, `report`, `standup`. El esqueleto con pruebas del arquitecto corrió en un monorepo Python + frontend. `reparar` (reapertura en `suiteDeOla`) y `loom ide` con opencode y codex, en corridas reales (v2.13).
 
-**Solo con pruebas unitarias:** el esqueleto plano (cada tarea escribe su prueba desde `Casos:`), la mezcla opencode free + claude, el spec incremental, la revisión visual, `Idea:` y el prompt de sistema propio, codex con una tarea real, `archive` en un flujo completo, `Obsoleto:`, el examen ciego de tareas del esqueleto y TypeScript (con y sin esqueleto), `reparar`, `pruebaComplaciente`, `loom wrap` con `--cli`, `--curl` o `--har` contra un modelo real, el red team TypeScript/Rust con toolchains reales, el sandbox bwrap en una corrida completa con agentes y `ship --release` con docker real.
+**Solo con pruebas unitarias:** el esqueleto plano (cada tarea escribe su prueba desde `Casos:`), la mezcla opencode free + claude, el spec incremental, la revisión visual, `Idea:` y el prompt de sistema propio, codex con una tarea real, `archive` en un flujo completo, `Obsoleto:`, el examen ciego de tareas del esqueleto y TypeScript (con y sin esqueleto), `pruebaComplaciente`, `loom wrap` con `--cli`, `--curl` o `--har` contra un modelo real, el red team TypeScript/Rust con toolchains reales, el sandbox bwrap en una corrida completa con agentes y `ship --release` con docker real.
 
 ---
 

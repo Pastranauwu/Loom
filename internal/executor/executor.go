@@ -217,6 +217,11 @@ func run(ctx context.Context, req Request, name string, args ...string) (string,
 // colgado de ellas.
 func SinSaldo(msg string) bool {
 	m := strings.ToLower(msg)
+	// "temporarily rate-limited ... wait before retrying": el tope frena un
+	// rato, no se agotó; lo espera el bucle (loop.infraCuota)
+	if strings.Contains(m, "temporarily") || strings.Contains(m, "wait before retrying") {
+		return false
+	}
 	for _, s := range []string{"insufficient account funds", "insufficient funds", "insufficient balance", "credit balance is too low", "payment required",
 		// el tope de gasto o la cuota del mes agotados llegan como 429, no 402
 		"spending cap", "exceeded your current quota", "insufficient_quota"} {

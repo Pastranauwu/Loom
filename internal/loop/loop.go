@@ -787,8 +787,10 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 
 		// el agente no llegó al modelo. Un 401 o un 429 del proveedor suelen
 		// ser de un momento: se espera y se repite sin gastar el intento.
-		// Si insiste, reintentar más solo retrasa el diagnóstico.
-		if falloDeInfra(res, agentErr, archivos) {
+		// Un 429 a media tarea también: el trabajo parcial ya está en el wip:
+		// y el siguiente intento lo continúa. Si insiste, reintentar más solo
+		// retrasa el diagnóstico.
+		if falloDeInfra(res, agentErr, archivos) || (agentErr != nil && infraCuota(a.ErrorAgente)) {
 			esperas := esperasInfra
 			if infraCuota(a.ErrorAgente) {
 				esperas = esperasCuota

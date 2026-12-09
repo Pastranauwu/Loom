@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -1025,5 +1026,27 @@ func TestLoQueLaEsclusaRechazaraEsRojoEnElIntento(t *testing.T) {
 	}
 	if !outcome.Verde || outcome.Intentos != 2 || !strings.Contains(prompts[1], "Python sin tipos en src/a.py") {
 		t.Fatalf("outcome = %+v; quiero rojo con el hallazgo en el segundo prompt y verde después", outcome)
+	}
+}
+
+func TestCuotaAMediaTareaNoGastaIntento(t *testing.T) {
+	root := repoConCommit(t)
+	ag := &agenteFalso{nombre: "falso", tokens: Tokens{Entrada: 10, Salida: 5}}
+	ag.hacer = func(veces int, req Request) (string, int, error) {
+		if veces == 1 {
+			escribir(t, req.RoomPath, "src/a-medias.txt", "x\n")
+			return "429 Your project is temporarily rate-limited to prevent exceeding its monthly spending cap. Please raise your project spend cap or wait before retrying.", 1, errors.New("exit status 1")
+		}
+		escribir(t, req.RoomPath, "src/done.txt", "x\n")
+		return "", 0, nil
+	}
+	opts := optsDePrueba(t, root, ag, tareaDePrueba())
+	opts.SinSaldo = executor.SinSaldo
+	outcome, err := Run(context.Background(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !outcome.Verde || outcome.Intentos != 1 || ag.veces != 2 {
+		t.Fatalf("llamadas = %d, outcome = %+v; quiero verde en el intento 1 tras esperar la cuota", ag.veces, outcome)
 	}
 }

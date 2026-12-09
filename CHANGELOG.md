@@ -4,6 +4,10 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.7 (9 dic 2026)
+- **Un 429 a media tarea no gasta intento (`infraCuota`):** aunque el agente ya haya gastado tokens, espera 1, 5 y 15 min y el siguiente intento continúa el `wip:`; antes solo se repetía si el agente no había llegado al modelo.
+- **Tope de gasto temporal no es sin saldo (`executor.SinSaldo`):** "temporarily rate-limited … wait before retrying" se espera; antes cortaba la corrida con "recarga la cuenta".
+
 ## v2.13.6 (8 dic 2026)
 - **Intentos de la vida entera en estado y resumen (`correrUno`):** se cuentan desde `attempts.jsonl`, como el historial; antes solo los del último `loop.Run` y una tarea escalada con 5 intentos decía 1. El tope por corrida sigue siendo `limite_intentos` por `loop.Run`; escalar, reanudar y reparar suman.
 - **Capturas de interfaces de terminal, en texto (`pantallas.terminal`, `CapturarTerminal`):** el arquitecto declara el comando de la TUI y, por pantalla, las teclas desde cero; loom la corre en un tmux propio a 80x24 y 120x40 y guarda `capture-pane` en .txt. El revisor visual las lee en el prompt (sin imágenes, sin navegador), el PR las trae en bloques de código y el arquitecto las ve antes de planear. Una tarea cuenta como interfaz si sus archivos importan una librería de TUI (`skills.TocaTUI`). Sin tmux, se avisa y se sigue.
