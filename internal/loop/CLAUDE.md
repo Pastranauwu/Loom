@@ -31,3 +31,4 @@
 - **Un `listo_cuando` mal escrito detiene sin reintentar (`task.ComandoRoto`, `NoEscalar`):** el agente no puede tocar el contrato; reintentar o escalar solo gastaba intentos.
 - **Verde con un stub vivo en el alcance es rojo (`stubsPendientes`):** `git grep` de `esqueleto.Marca` filtrado por `tocar_solo` y sin archivos de prueba; sin `tocar_solo` no opina. Una prueba débil dejaba pasar stubs que tumbaban la app al integrar.
 - **`Attempt.Fallo` es la línea que explica el rojo (`causa` sobre `resumenFallo`):** la primera que nombra error/panic/assert/archivo:línea, si no la última; 160 runas. La lee `metrics.Reintentos` para `loom report`; intentos viejos no la traen y salen con el código de salida.
+- **`ParseTestCounts` no inventa números:** `go test` sin `-v` solo dice `ok pkg`, y `tests_pasaron` queda null a propósito. Los contadores que faltan valen cero ("3 passed" sin "failed"); las líneas `Test Files`/`Test Suites` cuentan archivos y se ignoran.

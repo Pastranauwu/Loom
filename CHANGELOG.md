@@ -4,6 +4,8 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- **`tests_pasaron` ya no queda en null con todo verde (`ParseTestCounts`):** pytest, jest y vitest omiten "failed" cuando es cero y la regex exigía los dos; también cuenta `go test -v` (`--- PASS:` / `--- FAIL:` de primer nivel). `go test` sin `-v` sigue en null: no imprime cuántas pruebas corrió.
+
 ## v2.13.9 (9 dic 2026)
 
 - **Una tarea la corre una sola corrida (`reclamarTarea`, `runs/<id>/corriendo.pid`):** cada corrida arma su lista de pendientes al arrancar; si otra tomaba una de ellas entretanto, las dos lanzaban agente en el mismo cuarto y una pisaba el log de la otra. Ahora `correrUno` la reclama en exclusiva antes de tocar el cuarto y, si otro loom vivo la tiene, la salta sin tocar su estado.

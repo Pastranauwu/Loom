@@ -10,9 +10,16 @@ import (
 // listo_cuando. Si el formato no se reconoce, ambos quedan en nil (null
 // en JSON) y solo cuenta el código de salida. No inventar números.
 var (
-	passedFailedRE = regexp.MustCompile(`(\d+)\s+passed[,;]?\s+(\d+)\s+failed`)
-	passingRE      = regexp.MustCompile(`(\d+)\s+passing`)
-	failingRE      = regexp.MustCompile(`(\d+)\s+failing`)
+	passedRE  = regexp.MustCompile(`(\d+)\s+passed`)
+	failedRE  = regexp.MustCompile(`(\d+)\s+failed`)
+	passingRE = regexp.MustCompile(`(\d+)\s+passing`)
+	failingRE = regexp.MustCompile(`(\d+)\s+failing`)
+	// vitest y jest cuentan archivos en otra línea ("Test Files  1 passed")
+	archivosRE = regexp.MustCompile(`(?m)^.*Test (Files|Suites).*$`)
+	// go test -v: una línea por prueba de primer nivel
+	goPassRE = regexp.MustCompile(`(?m)^--- PASS:`)
+	goFailRE = regexp.MustCompile(`(?m)^--- FAIL:`)
+	goRunRE  = regexp.MustCompile(`(?m)^=== RUN`)
 	// cargo imprime un "test result:" por binario (lib, cada tests/*.rs,
 	// doc-tests): el primero puede ser 0 aunque los demás corran.
 	cargoRE = regexp.MustCompile(`test result: \w+\. (\d+) passed; (\d+) failed`)
@@ -31,34 +38,38 @@ func ParseTestCounts(salida string) (pasaron, fallaron *int) {
 		}
 		return &p, &f
 	}
-	// pytest y jest: "5 passed, 4 failed" / "Tests: 5 passed, 4 failed"
-	if m := passedFailedRE.FindStringSubmatch(salida); m != nil {
-		p, _ := strconv.Atoi(m[1])
-		f, _ := strconv.Atoi(m[2])
+	// go test sin -v no lista las que pasan: sin "=== RUN" no hay número
+	if goRunRE.MatchString(salida) {
+		p, f := len(goPassRE.FindAllString(salida, -1)), len(goFailRE.FindAllString(salida, -1))
 		return &p, &f
 	}
-	// mocha: "5 passing" y "2 failing". Si omite uno, es cero: el formato
-	// solo imprime el contador cuando es distinto de cero.
-	p, okP := contar(passingRE, salida)
-	f, okF := contar(failingRE, salida)
-	if okP || okF {
-		if !okP {
-			p = 0
-		}
-		if !okF {
-			f = 0
-		}
+	// pytest, jest y vitest: "5 passed", "4 failed, 5 passed". Un verde
+	// omite "failed"; el resumen va al final, por eso el último.
+	resumen := archivosRE.ReplaceAllString(salida, "")
+	if p, f, ok := ultimos(passedRE, failedRE, resumen); ok {
+		return &p, &f
+	}
+	// mocha: "5 passing" y "2 failing"
+	if p, f, ok := ultimos(passingRE, failingRE, salida); ok {
 		return &p, &f
 	}
 	return nil, nil
 }
 
+// ultimos lee el último contador de cada patrón; el que falta es cero,
+// porque los runners solo lo imprimen cuando es distinto de cero.
+func ultimos(reP, reF *regexp.Regexp, salida string) (p, f int, ok bool) {
+	p, okP := contar(reP, salida)
+	f, okF := contar(reF, salida)
+	return p, f, okP || okF
+}
+
 func contar(re *regexp.Regexp, salida string) (int, bool) {
-	m := re.FindStringSubmatch(salida)
-	if m == nil {
+	ms := re.FindAllStringSubmatch(salida, -1)
+	if ms == nil {
 		return 0, false
 	}
-	n, err := strconv.Atoi(m[1])
+	n, err := strconv.Atoi(ms[len(ms)-1][1])
 	if err != nil {
 		return 0, false
 	}

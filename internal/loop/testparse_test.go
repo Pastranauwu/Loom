@@ -74,3 +74,23 @@ func TestCargoSumaTodosLosBinariosYCazaElVerdeVacio(t *testing.T) {
 		t.Errorf("conteo = %v %v, quiero 2 0", p, f)
 	}
 }
+
+// Un verde de pytest, jest o vitest no imprime "failed": quedaba null.
+func TestParseTestCountsVerdeSinFailed(t *testing.T) {
+	casos := []struct {
+		nombre, salida string
+		p, f           int
+	}{
+		{"pytest verde", "collected 3 items\n\n3 passed in 0.10s\n", 3, 0},
+		{"pytest rojo", "== 4 failed, 5 passed in 2.3s ==", 5, 4},
+		{"jest verde", "Test Suites: 2 passed, 2 total\nTests:       7 passed, 7 total\n", 7, 0},
+		{"vitest rojo", " Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 5 passed (6)\n", 5, 1},
+		{"go -v", "=== RUN   TestA\n--- PASS: TestA (0.00s)\n=== RUN   TestB\n    --- PASS: TestB/sub (0.00s)\n--- FAIL: TestB (0.00s)\nFAIL\n", 1, 1},
+	}
+	for _, c := range casos {
+		p, f := ParseTestCounts(c.salida)
+		if p == nil || f == nil || *p != c.p || *f != c.f {
+			t.Errorf("%s = %v/%v, quiero %d/%d", c.nombre, p, f, c.p, c.f)
+		}
+	}
+}
