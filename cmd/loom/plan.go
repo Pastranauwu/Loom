@@ -207,6 +207,11 @@ func runPlan(frase, modelo, ejecutor, exportSpec string, aprobar bool) error {
 	for _, p := range props {
 		elegidas[p.ID] = true
 	}
+	pesos := make([]string, len(borradores))
+	for i, b := range borradores {
+		pesos[i] = b.Peso
+	}
+	avisarEstimacion(root, pesos)
 	if !aprobar {
 		if !isTerminal(os.Stdin) {
 			out.Line(idioma.T("sin confirmación interactiva · usa --approve para crearlas"))

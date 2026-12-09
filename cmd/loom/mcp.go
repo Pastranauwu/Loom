@@ -88,6 +88,7 @@ as bridge_<name>_<tool> and reloaded on every request.`,
 				return err
 			}
 			mcp.Instructions = instruccionesMCP
+			mcp.Recursos = recursosLoom
 			return mcp.Serve(os.Stdin, os.Stdout, "loom", version, mcpTools(exe), bridgeTools)
 		},
 	}
@@ -559,13 +560,50 @@ func corridasDir(dir string) string {
 
 // bridgeTools reads the manifests of the server's repo on every request:
 // a bridge written by loom_wrap is callable without restarting the server.
-func bridgeTools() []mcp.Tool {
+// raizMCP es el proyecto del servidor: la raíz del repo o, fuera de uno, el cwd.
+func raizMCP() string {
 	dir, err := os.Getwd()
 	if err != nil {
-		return nil
+		return ""
 	}
 	if root, err := config.RepoRoot(dir); err == nil {
 		dir = root
+	}
+	return dir
+}
+
+// recursosLoom sirve cada contrato con su estado como recurso loom://task/T-00N:
+// el cliente lo adjunta (@ en Claude Code) sin gastar una llamada a loom_task_show.
+func recursosLoom() []mcp.Resource {
+	root := raizMCP()
+	dir := config.TasksDir(root)
+	ts, _ := task.List(dir)
+	rs := make([]mcp.Resource, 0, len(ts))
+	for _, t := range ts {
+		id := t.ID
+		st, _ := state.Get(root, id)
+		rs = append(rs, mcp.Resource{URI: "loom://task/" + id, Name: id, MimeType: "text/markdown",
+			Description: t.Titulo + " · " + st.Estado,
+			Read: func() (string, error) {
+				data, err := os.ReadFile(task.Path(dir, id))
+				if err != nil {
+					return "", err
+				}
+				st, err := state.Get(root, id)
+				if err != nil {
+					return "", err
+				}
+				js, _ := json.MarshalIndent(st, "", "  ")
+				return string(data) + "\n<!-- state -->\n```json\n" + string(js) + "\n```\n", nil
+			}})
+	}
+	return rs
+}
+
+func bridgeTools() []mcp.Tool {
+	dir := raizMCP()
+	if dir == "" {
+		return nil
 	}
 	ms, _ := wrap.List(dir)
 	var tools []mcp.Tool

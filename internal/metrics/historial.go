@@ -115,6 +115,8 @@ type Reporte struct {
 	Metricas  Metricas           `json:"metricas"`
 	Tendencia Tendencia          `json:"tendencia"`
 	Etapas    []state.TotalEtapa `json:"etapas"`
+	// Reintentos son las tareas que pidieron más de un intento y por qué.
+	Reintentos []Reintento `json:"reintentos"`
 }
 
 // flecha compara dos valores redondeados a un decimal: ↑ subió, ↓ bajó,

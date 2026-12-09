@@ -109,6 +109,10 @@ follow them with `loom_board` and `loom_log`. They spend the human's quota, so a
 
 Every tool takes an optional `dir` (the project; defaults to the server's directory).
 
+Each contract is also a resource, `loom://task/T-00N`: the contract plus its state as JSON. Attach it (`@` in Claude Code)
+instead of calling `loom_task_show`. The list follows the server's directory, not `dir`, and the client is told when a
+tool call adds or removes tasks; changes made by a background run show up on the next read.
+
 ## Reverse engineering: turn any app into tools (loom_wrap)
 
 `loom_wrap` reads how an app is called and writes `.loom/bridges/<name>.json`. Its tools appear at once in this

@@ -1050,3 +1050,13 @@ func TestCuotaAMediaTareaNoGastaIntento(t *testing.T) {
 		t.Fatalf("llamadas = %d, outcome = %+v; quiero verde en el intento 1 tras esperar la cuota", ag.veces, outcome)
 	}
 }
+
+func TestCausaEligeLaLineaQueDiceQueFallo(t *testing.T) {
+	s := "=== RUN TestX\n    x_test.go:9: want 1 got 2\n--- FAIL: TestX\nFAIL\tpkg\t0.01s"
+	if got := causa(s); got != "x_test.go:9: want 1 got 2" {
+		t.Fatalf("causa = %q", got)
+	}
+	if got := causa("solo esto"); got != "solo esto" {
+		t.Fatalf("sin coincidencia = %q", got)
+	}
+}

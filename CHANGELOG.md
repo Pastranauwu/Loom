@@ -4,6 +4,12 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.13.8 (9 dic 2026)
+
+- **Contratos como recursos MCP (`mcp.Recursos`, `recursosLoom`):** `loom mcp` sirve cada tarea como `loom://task/T-00N` (contrato + estado). `resources/list` y `resources/read`; tras una llamada que agrega o quita tareas avisa con `notifications/resources/list_changed`. Sin `subscribe`: lo que cambia una corrida en segundo plano se ve al releer.
+- **Estimación antes de pagar (`metrics.Estimar`, `avisarEstimacion`):** `plan` y `apply` dicen minutos de agente y dólares del lote, con la mediana por peso de las tareas previas del repo, archivadas incluidas.
+- **Por qué se reintentó, en `loom report` (`metrics.Reintentos`, `Attempt.Fallo`):** cada tarea con dos o más intentos lista sus causas sin repetir: línea del fallo de `listo_cuando`, revisor, agente o fuera de alcance. También en `--json` (`reintentos`).
+
 ## v2.13.7 (9 dic 2026)
 - **Un 429 a media tarea no gasta intento (`infraCuota`):** aunque el agente ya haya gastado tokens, espera 1, 5 y 15 min y el siguiente intento continúa el `wip:`; antes solo se repetía si el agente no había llegado al modelo.
 - **Tope de gasto temporal no es sin saldo (`executor.SinSaldo`):** "temporarily rate-limited … wait before retrying" se espera; antes cortaba la corrida con "recarga la cuenta".

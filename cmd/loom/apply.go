@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Pastranauwu/loom/internal/idioma"
+	"github.com/Pastranauwu/loom/internal/metrics"
 	"path/filepath"
 	"strings"
 
@@ -193,6 +194,13 @@ func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun
 			out.Line(idioma.T("· plan: %s"), issue.Message)
 		}
 	}
+	if len(applied) > 0 && !dryRun {
+		pesos := make([]string, len(applied))
+		for i, t := range applied {
+			pesos[i] = t.Peso
+		}
+		avisarEstimacion(root, pesos)
+	}
 	// la aceptación que nombra una prueba inexistente frena la entrega al
 	// final, con todo pagado: se dice ahora
 	enRepo, _ := task.List(tasksDir)
@@ -263,4 +271,15 @@ func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun
 
 	out.Line(idioma.T("\n· corre loom run (o loom up) para ejecutarlas en paralelo"))
 	return s, nil
+}
+
+// avisarEstimacion dice, antes de pagar, cuánto costaron tareas del mismo
+// peso en este repo (metrics.Estimar).
+func avisarEstimacion(root string, pesos []string) {
+	e := metrics.Estimar(root, pesos)
+	if e.Muestras == 0 {
+		out.Line(idioma.T("· estimado: sin historial todavía"))
+		return
+	}
+	out.Line(idioma.T("· estimado: ~%.0f min de agente (en paralelo, menos) · ~$%.2f · según %d tareas previas"), e.Minutos, e.USD, e.Muestras)
 }

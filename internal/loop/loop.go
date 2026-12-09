@@ -635,6 +635,9 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		if agentErr != nil {
 			a.ErrorAgente = diagnostico(res, agentErr)
 		}
+		if code == nil || *code != 0 {
+			a.Fallo = causa(resumenFallo(o.Task.ListoCuando, code, salida))
+		}
 
 		// el gasto de este intento ya ocurrió: se registra (verde o rojo)
 		// y, si deja un tope al límite o lo pasa, el intento siguiente no
@@ -1214,6 +1217,27 @@ func resumenFallo(listoCuando string, code *int, salida string) string {
 		msg += " · the command silences its output, so there is no hint of the failure: run it by hand without -q to see what is missing"
 	}
 	return msg
+}
+
+// causaRE reconoce la línea que dice qué falló; la última suele ser el
+// resumen del runner ("FAIL pkg 0.01s"), que no dice nada.
+var causaRE = regexp.MustCompile(`(?i)(error|panic|assert|expected|traceback|_test\.go:\d+|\.(py|ts|js|rs):\d+|not found|no such)`)
+
+// causa resume en una línea por qué quedó rojo un intento.
+func causa(s string) string {
+	ls := strings.Split(strings.TrimSpace(s), "\n")
+	l := ls[len(ls)-1]
+	for _, x := range ls {
+		if causaRE.MatchString(x) {
+			l = x
+			break
+		}
+	}
+	l = strings.TrimSpace(l)
+	if r := []rune(l); len(r) > 160 {
+		l = string(r[:160]) + "…"
+	}
+	return l
 }
 
 // silencioso reporta si el comando esconde su propia salida.

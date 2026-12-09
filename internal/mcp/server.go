@@ -52,6 +52,31 @@ type response struct {
 // manual completo es una herramienta.
 var Instructions string
 
+// Resource is one readable document (resources/list, resources/read).
+// Recursos is read again on every request, like the dynamic tools; when a
+// tool call changes the list the client gets notifications/resources/list_changed.
+// ponytail: no subscribe/updated; a change made by another process (a run
+// in the background) is seen on the next read, not pushed.
+type Resource struct {
+	URI, Name, Description, MimeType string
+	Read                             func() (string, error)
+}
+
+var Recursos func() []Resource
+
+func uris() string {
+	if Recursos == nil {
+		return ""
+	}
+	rs := Recursos()
+	us := make([]string, len(rs))
+	for i, r := range rs {
+		us[i] = r.URI
+	}
+	sort.Strings(us)
+	return strings.Join(us, ",")
+}
+
 func Serve(in io.Reader, out io.Writer, name, version string, tools []Tool, dyn ...func() []Tool) error {
 	actuales := func() []Tool {
 		all := append([]Tool{}, tools...)
@@ -89,13 +114,20 @@ func Serve(in io.Reader, out io.Writer, name, version string, tools []Tool, dyn 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			antes := ""
-			if len(dyn) > 0 && req.Method == "tools/call" {
+			llamada := req.Method == "tools/call"
+			antes, docs := "", ""
+			if llamada && len(dyn) > 0 {
 				antes = nombres(actuales())
+			}
+			if llamada {
+				docs = uris()
 			}
 			send(handle(req, actuales(), name, version))
 			if antes != "" && nombres(actuales()) != antes {
 				notify("notifications/tools/list_changed")
+			}
+			if llamada && uris() != docs {
+				notify("notifications/resources/list_changed")
 			}
 		}()
 	}
@@ -122,9 +154,13 @@ func handle(req request, tools []Tool, name, version string) response {
 	res := response{ID: req.ID}
 	switch req.Method {
 	case "initialize":
+		caps := map[string]any{"tools": map[string]any{"listChanged": true}}
+		if Recursos != nil {
+			caps["resources"] = map[string]any{"listChanged": true}
+		}
 		res.Result = map[string]any{
 			"protocolVersion": protocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
+			"capabilities":    caps,
 			"serverInfo":      map[string]any{"name": name, "version": version},
 		}
 		if Instructions != "" {
@@ -168,6 +204,34 @@ func handle(req request, tools []Tool, name, version string) response {
 			"content": []map[string]any{{"type": "text", "text": text}},
 			"isError": err != nil,
 		}
+	case "resources/list":
+		list := []map[string]any{}
+		if Recursos != nil {
+			for _, r := range Recursos() {
+				list = append(list, map[string]any{"uri": r.URI, "name": r.Name, "description": r.Description, "mimeType": r.MimeType})
+			}
+		}
+		res.Result = map[string]any{"resources": list}
+	case "resources/read":
+		var p struct {
+			URI string `json:"uri"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		if Recursos != nil {
+			for _, r := range Recursos() {
+				if r.URI != p.URI {
+					continue
+				}
+				text, err := r.Read()
+				if err != nil {
+					res.Error = &rpcError{-32603, err.Error()}
+					return res
+				}
+				res.Result = map[string]any{"contents": []map[string]any{{"uri": r.URI, "mimeType": r.MimeType, "text": text}}}
+				return res
+			}
+		}
+		res.Error = &rpcError{-32002, fmt.Sprintf("resource not found %q", p.URI)}
 	default:
 		res.Error = &rpcError{-32601, "method not found"}
 	}

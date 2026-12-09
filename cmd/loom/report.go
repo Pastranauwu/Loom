@@ -60,7 +60,8 @@ func runReport(cmd *cobra.Command) error {
 	}
 
 	etapas := state.Etapas(root)
-	if err := out.Data(metrics.Reporte{Metricas: m, Tendencia: tendencia, Etapas: etapas}); err != nil {
+	reintentos := metrics.Reintentos(d)
+	if err := out.Data(metrics.Reporte{Metricas: m, Tendencia: tendencia, Etapas: etapas, Reintentos: reintentos}); err != nil {
 		return err
 	}
 	out.Line(idioma.T("intentos hasta verde  %s %.1f   (meta ≤ 2)"), tendencia.IntentosHastaVerde, m.IntentosHastaVerde)
@@ -76,6 +77,16 @@ func runReport(cmd *cobra.Command) error {
 	if len(etapas) > 0 {
 		e := etapas[0]
 		out.Line(idioma.T("etapa más lenta       %s · %.1fs en %d veces"), e.Etapa, e.Segundos, e.Veces)
+	}
+	if len(reintentos) > 0 {
+		out.Line("")
+		out.Line(idioma.T("reintentos"))
+		for _, r := range reintentos {
+			out.Line(idioma.T("  %s · %d intentos"), r.ID, r.Intentos)
+			for _, c := range r.Causas {
+				out.Line("    %s", c)
+			}
+		}
 	}
 	return nil
 }
