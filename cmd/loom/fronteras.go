@@ -1,27 +1,63 @@
 package main
 
 import (
+	"os"
+	"sort"
+	"strings"
+
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/fronteras"
+	"github.com/Pastranauwu/loom/internal/graph"
 )
 
-// fronterasDe is the boundary check the task loop gets in
-// loop.Options.Fronteras: nil when modular-monolith is not in cfg.DNA, so
-// the loop does nothing. The returned function looks at a room and the
-// commit its attempt started from and returns the violation lines the
-// attempt's diff introduced (fronteras.Mensaje of each), sorted.
-//
-// Idea: build the room's import graph with graph.Update(dir, tmp), where tmp
-// is an os.MkdirTemp removed at the end (never write repo-graph.json into
-// the room: the agent's commit would carry it); list the changed files with
-// git diff --name-only base...HEAD in dir plus untracked files; then
-// fronteras.Introducidas(fronteras.Violaciones(g, cfg.RaizDeModulos()),
-// cambiados) mapped through fronteras.Mensaje. If the graph or git fails,
-// it cannot verify: return nil (degrade open; the ship step still warns).
-// Cases:
-//   - cfg.DNA without modular-monolith → nil function
-//   - room where the attempt adds modules/b/app/x.go importing <module>/modules/a/internal/repo → one line naming modules/a
-//   - same import already present in a file the attempt did not touch → no lines
-//   - dir that is not a git repo → nil, no panic
+// fronterasDe builds the loop's boundary check from cfg: nil without
+// modular-monolith. It degrades open when the graph or git fails.
 func fronterasDe(cfg config.Config) func(dir, base string) []string {
-	panic("loom: sin implementar")
+	if !fronteras.Activo(cfg.DNA) {
+		return nil
+	}
+	raiz := cfg.RaizDeModulos()
+	return func(dir, base string) []string {
+		tmp, err := os.MkdirTemp("", "loom-fronteras-")
+		if err != nil {
+			return nil
+		}
+		defer os.RemoveAll(tmp)
+		g, _, err := graph.Update(dir, tmp)
+		if err != nil {
+			return nil
+		}
+		cambiados, err := archivosDelIntento(dir, base)
+		if err != nil {
+			return nil
+		}
+		vs := fronteras.Introducidas(fronteras.Violaciones(g, raiz), cambiados)
+		if len(vs) == 0 {
+			return nil
+		}
+		lineas := make([]string, len(vs))
+		for i, v := range vs {
+			lineas[i] = fronteras.Mensaje(v)
+		}
+		sort.Strings(lineas)
+		return lineas
+	}
+}
+
+func archivosDelIntento(dir, base string) ([]string, error) {
+	diff, err := gitEn(dir, "diff", "--name-only", base+"...HEAD")
+	if err != nil {
+		return nil, err
+	}
+	nuevos, err := gitEn(dir, "ls-files", "-o", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	var archivos []string
+	for _, l := range strings.Split(diff+"\n"+nuevos, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			archivos = append(archivos, l)
+		}
+	}
+	return archivos, nil
 }

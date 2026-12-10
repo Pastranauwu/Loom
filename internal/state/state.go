@@ -22,6 +22,12 @@ const (
 	Detenida  = "detenida"
 )
 
+// DatosFronteras holds a task's pending boundary violations. State embeds
+// it through a pointer so State stays comparable; State.Fronteras is promoted.
+type DatosFronteras struct {
+	Fronteras []string `json:"fronteras,omitempty"`
+}
+
 // State is the runtime record of one task.
 type State struct {
 	ID          string `json:"id"`
@@ -49,6 +55,18 @@ type State struct {
 	// no continuar una sesión que el proveedor ya no puede sostener.
 	Sesion      string `json:"sesion,omitempty"`
 	UltimoTurno int    `json:"ultimo_turno,omitempty"`
+	// Fronteras son las violaciones de frontera de módulo que quedaron en
+	// un verde tras su reintento; ship las muestra en su paso consultivo.
+	*DatosFronteras
+}
+
+// SetFronteras guarda las violaciones que sobrevivieron al reintento.
+func (s *State) SetFronteras(v []string) {
+	if len(v) == 0 {
+		s.DatosFronteras = nil
+		return
+	}
+	s.DatosFronteras = &DatosFronteras{Fronteras: v}
 }
 
 // Dir returns the state directory of the repository at root.
@@ -72,6 +90,11 @@ func Get(root, id string) (State, error) {
 	var s State
 	if err := json.Unmarshal(data, &s); err != nil {
 		return State{}, fmt.Errorf(idioma.T("state/%s.json corrupto · %s · bórralo y reintenta"), id, err)
+	}
+	// un estado listo anterior a este campo no trae fronteras: se inicializa
+	// para que s.Fronteras siempre se pueda leer.
+	if s.Estado == Lista && s.DatosFronteras == nil {
+		s.DatosFronteras = &DatosFronteras{}
 	}
 	return s, nil
 }

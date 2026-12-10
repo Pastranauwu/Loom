@@ -204,6 +204,10 @@ type Options struct {
 	// rechazar del diff de la tarea ("" = nada). Se mira en cada intento
 	// verde: lo arregla el agente ahora y no el humano al entregar.
 	Estricto func(diff string, t task.Task) string
+
+	// Fronteras, si no es nil, devuelve las fronteras de módulo rotas por
+	// el intento; un verde con violaciones se reintenta una vez por Run.
+	Fronteras func(dir, base string) []string
 }
 
 // Outcome es el resultado de correr el bucle sobre una tarea.
@@ -225,8 +229,9 @@ type Outcome struct {
 	// Sesion y UltimoTurno son la conversación que dejó el bucle y el
 	// contexto de su último turno, para que quien llama la persista y una
 	// corrida posterior la retome. Vacíos si el CLI no da sesión.
-	Sesion      string `json:"sesion,omitempty"`
-	UltimoTurno int    `json:"ultimo_turno,omitempty"`
+	Sesion      string   `json:"sesion,omitempty"`
+	UltimoTurno int      `json:"ultimo_turno,omitempty"`
+	Fronteras   []string `json:"fronteras,omitempty"`
 }
 
 // esperasInfra son las pausas antes de repetir una invocación que no
@@ -467,6 +472,8 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		prevErr = "The blind exam could not be prepared. Write the tests yourself from the contract and make done_when pass. " + fallaExamen
 	}
 	var noCorrio bool
+	var fronteras []string
+	reintentoFronteras := false
 	// retomar la conversación de una corrida anterior: el agente ya leyó el
 	// repo y tiene el contrato. Solo se retoma si el CLI la continúa y la
 	// sesión no está por encima del umbral de contexto.
@@ -563,6 +570,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		avisar(intento, FaseVerificando)
 		var salida string
 		var code *int
+		rojoFronteras := false
 		if detener == nil {
 			inicioPrueba := time.Now()
 			salida, code = runPrueba(ctx, o.Room.Path, o.Task.ListoCuando, o.PruebaTimeout, o.Env, o.Task.Red)
@@ -586,6 +594,23 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 					uno := 1
 					code = &uno
 					salida = "The test you wrote passes WITHOUT your implementation: the code was restored to how it was before the task, your test was kept and done_when stayed green. That proves nothing the contract asks for. Rewrite it so it exercises the new code and fails without it (call what you implemented and compare with the contract's Cases:)."
+				}
+			}
+			if code != nil && *code == 0 && o.Fronteras != nil {
+				v := o.Fronteras(o.Room.Path, base)
+				if len(v) > 0 && !reintentoFronteras {
+					reintentoFronteras = true
+					rojoFronteras = true
+					uno := 1
+					code = &uno
+					var b strings.Builder
+					b.WriteString("Module boundaries broken; import only the public gate of other modules:")
+					for _, x := range v {
+						b.WriteString("\n- " + x)
+					}
+					salida = b.String()
+				} else if reintentoFronteras {
+					fronteras = v
 				}
 			}
 			state.Etapa(o.Root, o.Task.ID, "listo_cuando", inicioPrueba)
@@ -648,7 +673,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			if !o.Ventanas.Registrar(o.Proveedor, n) {
 				_ = s.Append(a)
 				if code != nil && *code == 0 {
-					return Outcome{Verde: true, Intentos: intento}, nil
+					return Outcome{Verde: true, Intentos: intento, Fronteras: fronteras}, nil
 				}
 				return Outcome{Verde: false, Intentos: intento, UltimoError: MotivoVentanas, Pregunta: MotivoVentanas}, nil
 			}
@@ -656,7 +681,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		if o.Presupuesto != nil && !o.Presupuesto.Gastar(n) {
 			_ = s.Append(a)
 			if code != nil && *code == 0 {
-				return Outcome{Verde: true, Intentos: intento}, nil
+				return Outcome{Verde: true, Intentos: intento, Fronteras: fronteras}, nil
 			}
 			motivo := MotivoPresupuesto
 			if m, ok := o.Presupuesto.(interface{ Motivo() string }); ok && m.Motivo() != "" {
@@ -774,7 +799,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 				return Outcome{}, err
 			}
 			if aprobada {
-				return Outcome{Verde: true, Intentos: intento}, nil
+				return Outcome{Verde: true, Intentos: intento, Fronteras: fronteras}, nil
 			}
 			prevErr = motivo
 			continue
@@ -785,7 +810,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		}
 
 		if code != nil && *code == 0 {
-			return Outcome{Verde: true, Intentos: intento}, nil
+			return Outcome{Verde: true, Intentos: intento, Fronteras: fronteras}, nil
 		}
 
 		// el agente no llegó al modelo. Un 401 o un 429 del proveedor suelen
@@ -817,7 +842,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		// un intento que no dejó nada dentro del alcance deja el código
 		// igual que el anterior: repetir da el mismo rojo. No se compara
 		// la salida, que cambia por tiempos (vitest) aunque nada cambie.
-		if intento > 1 && len(archivos) == 0 {
+		if intento > 1 && len(archivos) == 0 && !rojoFronteras {
 			motivo := "sin progreso: el intento no dejó cambios dentro del alcance · revisa el contrato"
 			if len(revertidos) > 0 {
 				motivo = fmt.Sprintf(idioma.T("sin progreso: el agente solo tocó archivos fuera de tocar_solo (%s) y se revirtieron · agrégalos a tocar_solo si la tarea los necesita"), strings.Join(revertidos, ", "))
