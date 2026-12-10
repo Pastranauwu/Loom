@@ -27,10 +27,15 @@ func rutaEntregas(root string) string {
 }
 
 // RegistrarEntrega anota la punta de la rama de entrega y sus tareas.
+// Con remoto la rama local de entrega puede ya no existir (se subió y
+// se borró): entonces toma la punta de origin/<rama>.
 func RegistrarEntrega(root, rama string, ids []string) error {
 	commit, err := gitRun(root, "rev-parse", rama)
 	if err != nil {
-		return err
+		var errRemoto error
+		if commit, errRemoto = gitRun(root, "rev-parse", "origin/"+rama); errRemoto != nil {
+			return err
+		}
 	}
 	b, err := json.Marshal(entrega{Commit: strings.TrimSpace(commit), Tareas: ids})
 	if err != nil {
