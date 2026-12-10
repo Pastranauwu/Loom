@@ -1,0 +1,33 @@
+feature: monolito modular
+why: que todo proyecto nuevo que loom genere sea un monolito modular con fronteras verificadas por código, listo para partirse en microservicios cuando escale, sin depender de que un prompt se obedezca.
+requirements:
+  - existe un arquetipo DNA integrado llamado modular-monolith, listado por loom dna list, cuyas reglas describen módulos en modules/<nombre>/ con capas domain/, app/ y adapters/, una puerta pública por módulo, modules/shared como núcleo compartido, migraciones por módulo en modules/<nombre>/migrations/, comunicación por la puerta pública y eventos en proceso solo si el spec los pide
+  - la puerta pública de un módulo es en Go el paquete raíz modules/<m> (lo demás vive bajo modules/<m>/internal/), en TypeScript modules/<m>/index.ts y en Python modules/<m>/__init__.py; importar cualquier otra ruta de otro módulo es una violación de frontera
+  - un módulo puede importar cualquier archivo propio y cualquier ruta de modules/shared; modules/shared que importe cualquier otro módulo es una violación de frontera
+  - el código fuera de modules/ (arranque, cmd, main, app.ts) solo puede importar puertas públicas de los módulos; importar sus internas es una violación de frontera
+  - la raíz de módulos es modules/ por defecto y se cambia con una clave en .loom/config.yml (raiz_modulos / modules_root, español e inglés)
+  - una función pura recibe el grafo de imports del repo (internal/graph) y la raíz de módulos y devuelve la lista de violaciones de frontera, cada una con archivo, import violado y la puerta pública que debió usarse
+  - el chequeo de fronteras cubre archivos Go, TypeScript/JavaScript y Python; si el arquetipo está activo y el diff toca archivos Rust u otro lenguaje no cubierto, se emite un aviso que dice que esa frontera no se verifica y se sigue
+  - con modular-monolith activo, en el bucle de una tarea un intento verde en pruebas que introduce violaciones de frontera se reintenta una vez con la lista de violaciones como nota para el agente; si persisten, la tarea queda verde igual (no se detiene) y las violaciones se guardan en su estado
+  - con modular-monolith activo, la esclusa de salida muestra las violaciones de frontera de cada tarea como advertencia visible (no la rechaza) y el handoff las lista como trabajo pendiente
+  - la esclusa de salida y el handoff declaran siempre, con modular-monolith activo, que la propiedad de datos entre módulos (tablas ajenas) no se verifica por código
+  - en un proyecto nuevo (el esqueleto parte de un repo sin código) modular-monolith queda activo por defecto, salvo que el spec describa un CLI o una librería (palabras cli, command-line, librería, library, sdk, paquete, package en feature, why o requirements), igual que docker opt-in
+  - en un repo existente modular-monolith solo se activa con loom dna add modular-monolith, y loom dna rm modular-monolith lo apaga en cualquier proyecto
+  - con modular-monolith activo, el prompt del arquitecto pide la estructura modules/<nombre>/ con sus capas y puerta pública
+  - loom map muestra por cada módulo bajo la raíz de módulos su acoplamiento (cuántos otros módulos importan su puerta) cuando modular-monolith está activo, en tree y en json
+rules:
+  - sin dependencias nuevas; solo stdlib y lo que el repo ya importa
+  - el chequeo de fronteras es una función pura sobre el grafo de imports, sin modelo y sin red; los efectos (leer el grafo, escribir estado, imprimir) quedan en los bordes
+  - un chequeo que no puede verificar algo avisa y sigue, nunca omite en silencio
+  - mensajes en minúscula, sin punto final, diciendo qué ocurrió y qué hacer (p. ej. frontera rota · modules/pagos/app importa modules/pedidos/internal/repo · usa modules/pedidos)
+  - textos para el humano en inglés y español vía internal/idioma
+  - ningún nombre de proyecto de prueba ni ejemplo real en código, pruebas o comentarios
+  - quien ejecute comandos de prueba usa task.Shell, nunca sh -c a mano
+  - Assumption: la detección de proyecto nuevo reutiliza el mismo criterio que ya usa el esqueleto para saber si parte de cero
+acceptance:
+  - criterion: la suite pasa
+    command: go test ./...
+  - criterion: el análisis estático pasa
+    command: go vet ./...
+constraints:
+  dont_touch: ["go.mod", "go.sum", ".github/**", "CHANGELOG.md", "loom.spec.yml", ".loom/config.yml"]
