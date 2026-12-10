@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Pastranauwu/loom/internal/dna"
+	"github.com/Pastranauwu/loom/internal/fronteras"
 	"github.com/Pastranauwu/loom/internal/graph"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -27,19 +28,20 @@ type Contrato struct {
 }
 
 type Modulo struct {
-	Ruta        string     `json:"ruta"`
-	Proposito   string     `json:"proposito,omitempty"` // what it is for, from the package comment or its entry file
-	Contenido   []Parte    `json:"contenido,omitempty"` // each file that says what it holds
-	Lenguaje    string     `json:"lenguaje,omitempty"`  // dominant file extension, e.g. ".py"
-	Archivos    int        `json:"archivos"`
-	NumSimbolos int        `json:"simbolos"`
-	Simbolos    []string   `json:"api,omitempty"` // first exported symbols, from the graph
-	Tareas      []Tarea    `json:"tareas,omitempty"`
-	Expone      []Contrato `json:"expone,omitempty"`
-	Importa     []string   `json:"importa,omitempty"`
-	UsadoPor    []string   `json:"usado_por,omitempty"`
-	Consume     []string   `json:"consume,omitempty"` // modules whose contracts its tasks use
-	Capa        int        `json:"capa"`              // 0 = entry points: nobody depends on them
+	Ruta         string     `json:"ruta"`
+	Proposito    string     `json:"proposito,omitempty"` // what it is for, from the package comment or its entry file
+	Contenido    []Parte    `json:"contenido,omitempty"` // each file that says what it holds
+	Lenguaje     string     `json:"lenguaje,omitempty"`  // dominant file extension, e.g. ".py"
+	Archivos     int        `json:"archivos"`
+	NumSimbolos  int        `json:"simbolos"`
+	Simbolos     []string   `json:"api,omitempty"` // first exported symbols, from the graph
+	Tareas       []Tarea    `json:"tareas,omitempty"`
+	Expone       []Contrato `json:"expone,omitempty"`
+	Importa      []string   `json:"importa,omitempty"`
+	UsadoPor     []string   `json:"usado_por,omitempty"`
+	Consume      []string   `json:"consume,omitempty"` // modules whose contracts its tasks use
+	Capa         int        `json:"capa"`              // 0 = entry points: nobody depends on them
+	Acoplamiento *int       `json:"acoplamiento,omitempty"`
 }
 
 // Parte is one file of a module with the line its header declares.
@@ -85,8 +87,9 @@ type Entrada struct {
 	DNA         []dna.Arquetipo   // the active archetypes
 	Aceptacion  string
 	Motivo      string
-	Profundidad int  // path segments that name a module (default 2)
-	Todos       bool // include modules with no task or contract
+	Profundidad int    // path segments that name a module (default 2)
+	Todos       bool   // include modules with no task or contract
+	RaizModulos string // modules root; empty means no coupling
 }
 
 const maxApi = 12
@@ -202,6 +205,10 @@ func Construir(e Entrada) Mapa {
 	}
 
 	hayTareas := len(e.Tareas) > 0
+	var acop map[string]int
+	if e.RaizModulos != "" && e.Grafo != nil {
+		acop = fronteras.Acoplamiento(e.Grafo, e.RaizModulos)
+	}
 	var out []Modulo
 	incluidos := map[string]bool{}
 	for r, m := range mods {
@@ -211,6 +218,9 @@ func Construir(e Entrada) Mapa {
 		ordenarApi(m.Simbolos)
 		if len(m.Simbolos) > maxApi {
 			m.Simbolos = m.Simbolos[:maxApi]
+		}
+		if n, ok := acop[r]; ok {
+			m.Acoplamiento = &n
 		}
 		incluidos[r] = true
 		out = append(out, *m)

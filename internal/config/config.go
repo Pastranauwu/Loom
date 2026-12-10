@@ -50,8 +50,11 @@ type Config struct {
 	Sandbox         string   `json:"sandbox,omitempty"`
 	ZonasProhibidas []string `json:"zonas_prohibidas"`
 	// DNA names the design archetypes (internal/dna) injected into prompts.
-	DNA            []string `json:"dna,omitempty"`
-	TimeoutEsclusa int      `json:"timeout_esclusa"` // segundos para el chequeo "falla hoy"
+	DNA []string `json:"dna,omitempty"`
+	// RaizModulos es el directorio de los módulos del monolito modular;
+	// vacío usa modules.
+	RaizModulos    string `json:"raiz_modulos,omitempty"`
+	TimeoutEsclusa int    `json:"timeout_esclusa"` // segundos para el chequeo "falla hoy"
 	// TimeoutAgente y TimeoutPruebas cubren el bucle real y la esclusa de
 	// salida, no la de entrada. Sin esto, ambos caían en el default de 5
 	// minutos: corto para una tarea real de agente y causa habitual de
@@ -215,6 +218,16 @@ func DefaultTestPatterns() []string {
 	}
 }
 
+// RaizDeModulos es el directorio de los módulos: modules cuando no se
+// declara, sin barra final.
+func (c Config) RaizDeModulos() string {
+	raiz := c.RaizModulos
+	if raiz == "" {
+		raiz = "modules"
+	}
+	return strings.TrimSuffix(raiz, "/")
+}
+
 // Dir returns the .loom directory of the repository at root.
 func Dir(root string) string { return filepath.Join(root, DirName) }
 
@@ -329,6 +342,9 @@ func (c Config) Save(root string) error {
 	fmt.Fprintf(&b, "zonas_prohibidas: %s\n", kv.MarshalList(c.ZonasProhibidas))
 	if len(c.DNA) > 0 {
 		fmt.Fprintf(&b, "dna: %s\n", kv.MarshalList(c.DNA))
+	}
+	if c.RaizModulos != "" {
+		fmt.Fprintf(&b, "raiz_modulos: %s\n", c.RaizModulos)
 	}
 	if len(c.PatronesPrueba) > 0 {
 		fmt.Fprintf(&b, "patrones_prueba: %s\n", kv.MarshalList(c.PatronesPrueba))
@@ -670,6 +686,8 @@ func Parse(data []byte) (Config, error) {
 			}
 		case "dna":
 			cfg.DNA = listaFlexible(p.Value)
+		case "raiz_modulos":
+			cfg.RaizModulos = kv.Unquote(p.Value)
 		case "zonas_prohibidas":
 			list, err := kv.ParseList(p.Value)
 			if err != nil {

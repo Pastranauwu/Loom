@@ -78,6 +78,11 @@ type Pedido struct {
 	// SinDocker apaga la exigencia de compose: el humano lo pidió en sus
 	// reglas (una librería o un CLI no se despliegan).
 	SinDocker bool
+	// Modular pide al arquitecto estructurar el proyecto como monolito
+	// modular: modules/<name>/ con sus capas y una sola puerta pública.
+	Modular bool
+	// RaizModulos es el directorio raíz de los módulos; vacío usa modules.
+	RaizModulos string
 	// Capturas son fotos de cómo se ve hoy la interfaz, en tamaño
 	// celular. Un plan visual hecho sin verlas planea contra el código,
 	// no contra lo que ve el usuario.
@@ -151,9 +156,19 @@ You write no logic and no tests: every line you write is paid by the expensive m
    Every NEW module (folder of code) opens one file with a one-line header saying what the module is for, in the project's words: the Go package comment ("// Package x does ..."), the Python module docstring, the first "//" line in TypeScript/JavaScript. loom's map and the next agents read it to know what each module is and what to touch.
 5. Nothing else. Write no tests, reference implementations, sample data or code outside the repository. Run nothing except what is needed for "verify" to pass. No debugging commands left in the project: no "node -e", "sh -c", interactive shells or temporary scripts in package.json, manifests or tool configs.
 `)
+	paso := 6
+	if p.Modular {
+		raiz := strings.TrimSuffix(p.RaizModulos, "/")
+		if raiz == "" {
+			raiz = "modules"
+		}
+		fmt.Fprintf(&b, `%d. Modular monolith (project DNA): put each module under %s/<name>/ with three layers, domain/ (pure rules, depends on nothing), app/ (use cases) and adapters/ (HTTP, database, CLI, queues). Each module exposes one public gate and nothing else: in Go the root package %s/<name> with everything else under %s/<name>/internal/; in TypeScript %s/<name>/index.ts; in Python %s/<name>/__init__.py. %s/shared is the shared kernel: any module may import it and it imports no other module. Each module keeps its migrations in %s/<name>/migrations/ and owns its data. Code outside %s/ imports only the public gates.
+`, paso, raiz, raiz, raiz, raiz, raiz, raiz, raiz, raiz)
+		paso++
+	}
 	if !p.SinDocker {
-		b.WriteString(`6. Docker deployment (it is configuration: you write it, complete). One Dockerfile per service (multi-stage, final image without development tools), a compose.yaml at the root that brings everything up with "docker compose up --build" (services, database if any, volumes for data, ports, variables from .env) and a .env.example, and a .dockerignore that leaves out dependencies, local builds, .git and .env. The README starts with that command. If they already exist, evolve them. "docker compose config" must pass.
-`)
+		fmt.Fprintf(&b, `%d. Docker deployment (it is configuration: you write it, complete). One Dockerfile per service (multi-stage, final image without development tools), a compose.yaml at the root that brings everything up with "docker compose up --build" (services, database if any, volumes for data, ports, variables from .env) and a .env.example, and a .dockerignore that leaves out dependencies, local builds, .git and .env. The README starts with that command. If they already exist, evolve them. "docker compose config" must pass.
+`, paso)
 	}
 	b.WriteString(`
 
