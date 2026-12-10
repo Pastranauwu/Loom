@@ -2,10 +2,16 @@
 
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
-## Sin publicar
+## v2.14.0 (10 dic 2026)
 
+- **Arquetipo `modular-monolith`:** módulos con frontera declarada, raíz de módulos configurable y activo por defecto en proyecto nuevo. Un chequeo puro de fronteras corre en el bucle (un reintento si se rompen, violaciones guardadas en el estado), como paso consultivo en `ship`, en el handoff y como acoplamiento en `loom map`.
+- **Vista Tareas rediseñada en la TUI:** lista en tres bloques ordenados, etiquetas en claro, motivos con ✗, modelo, tiempo y costo por tarea, detalle con desplazamiento e indicadores ↑/↓ y ayuda abajo.
 - **La revisión visual arranca con `_visual` limpio (`visualFinal`):** `final-1`, `final-2` y `pendiente.md` de una corrida anterior se mezclaban con las capturas nuevas y confundían a quien las abría. El gasto se queda.
 - **`loom usage` muestra la revisión visual como fila `_visual` (`anotarGastoVisual`, `gastoVisual`):** su costo se descontaba del presupuesto pero no aparecía en el reporte.
+- **Un `listo_cuando` que no corre pruebas ya no pasa por verde de antemano en la esclusa:** y un filtro de pruebas vacío se lee como prueba aún sin escribir.
+- **`ship --all` ya no reporta un PR mergeado como el de esta entrega (`prExistente`):** la rama de entrega se reusa y `gh pr view` devolvía el PR viejo; ahora solo cuenta uno abierto.
+- **La entrega se registra desde `origin/<rama>` si la rama local ya no existe (`RegistrarEntrega`).**
+- **Una TUI que muere al arrancar ya no da capturas "buenas":** el panel muerto de tmux se fotografiaba como pantalla; ahora el paso `capturas` dice que la app murió y apunta a `app.log`.
 
 ## v2.13.11 (9 dic 2026)
 

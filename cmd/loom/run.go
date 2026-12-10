@@ -1354,6 +1354,7 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 	opts.SinSaldo = executor.SinSaldo
 	if !recursiva {
 		opts.Estricto = ship.Estricto
+		opts.Fronteras = fronterasDe(cfg)
 	}
 
 	// ahorro: el modelo barato tiene pocos intentos y, si no sale, el
@@ -1429,7 +1430,9 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 		outcome.Intentos = len(as)
 	}
 	if outcome.Verde {
-		_ = state.Save(root, state.State{ID: t.ID, Estado: state.Lista, Intentos: outcome.Intentos, Rama: r.Rama, Puerto: r.Puerto, Commit: r.Commit, Sesion: outcome.Sesion, UltimoTurno: outcome.UltimoTurno})
+		st := state.State{ID: t.ID, Estado: state.Lista, Intentos: outcome.Intentos, Rama: r.Rama, Puerto: r.Puerto, Commit: r.Commit, Sesion: outcome.Sesion, UltimoTurno: outcome.UltimoTurno}
+		st.SetFronteras(outcome.Fronteras)
+		_ = state.Save(root, st)
 		return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "lista", Intentos: outcome.Intentos, Tokens: tokens}
 	}
 	_ = state.Save(root, state.State{

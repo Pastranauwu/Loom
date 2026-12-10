@@ -10,11 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Pastranauwu/loom/internal/capturas"
 	"github.com/Pastranauwu/loom/internal/config"
+	dnaarq "github.com/Pastranauwu/loom/internal/dna"
 	"github.com/Pastranauwu/loom/internal/esqueleto"
 	"github.com/Pastranauwu/loom/internal/examiner"
 	"github.com/Pastranauwu/loom/internal/executor"
@@ -99,6 +101,19 @@ func exigeDocker(pedido string) bool {
 	return strings.Contains(p, "con docker") || strings.Contains(p, "with docker")
 }
 
+// activarModular agrega modular-monolith a un repo nuevo si corresponde y
+// todavía no está; guardar la configuración queda en el borde.
+func activarModular(dna []string, esVacio bool, s *spec.Spec) ([]string, bool) {
+	if slices.Contains(dna, dnaarq.ModularMonolith) {
+		return dna, false
+	}
+	textos := append([]string{s.Feature, s.Motivo}, s.Requirements...)
+	if !dnaarq.MonolitoPorDefecto(esVacio, textos...) {
+		return dna, false
+	}
+	return append(append([]string(nil), dna...), dnaarq.ModularMonolith), true
+}
+
 // planearEsqueleto es el camino de requirements: el modelo grande
 // escribe el esqueleto en el cuarto de la primera tarea, loom lo
 // verifica sin modelo y lo deja como tarea `lista`; cada módulo stub
@@ -118,6 +133,17 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	pctx, zonas, _, err := contextoPlan(root, cfg, pedido)
 	if err != nil {
 		return err
+	}
+	if lista, cambio := activarModular(cfg.DNA, pctx.EsVacio, s); cambio {
+		cfg.DNA = lista
+		if err := cfg.Save(root); err != nil {
+			return err
+		}
+		out.Line(idioma.T("· monolito modular · se quita con loom dna rm modular-monolith"))
+		pctx, zonas, _, err = contextoPlan(root, cfg, pedido)
+		if err != nil {
+			return err
+		}
 	}
 	ids, err := idsCorrelativos(config.TasksDir(root), 2)
 	if err != nil {
@@ -153,7 +179,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	desde = time.Now()
 	antes, sinSesion := capturas.SinRepetir(tomarCapturas(ctx, r.Path, cfg.Pantallas, r.Puerto, filepath.Join(loop.RunsDir(root), id, "antes")))
 	etapa("capturas", desde)
-	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Capturas: antes, SinSesion: sinSesion}
+	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Modular: slices.Contains(cfg.DNA, dnaarq.ModularMonolith), RaizModulos: cfg.RaizDeModulos(), Capturas: antes, SinSesion: sinSesion}
 	// la respuesta guardada se busca por el pedido sin el estado de la
 	// suite: su salida cambia por tiempos y tiraría un plan ya pagado
 	clave := esqueleto.Prompt(pd, pctx)

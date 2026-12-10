@@ -1,0 +1,41 @@
+fecha: "2026-12-10"
+rama: loom/_entrega
+commit: ""
+estado: probado
+criterios:
+    - criterio: la suite pasa
+      comando: go test ./...
+      resultado: pasó
+    - criterio: el análisis estático pasa
+      comando: go vet ./...
+      resultado: pasó
+    - criterio: el análisis estático pasa
+      comando: go vet ./...
+      resultado: pasó
+    - comando: go test ./cmd/loom -run TestFronterasE2E -count=1
+      resultado: pasó
+tareas:
+    - id: T-001
+      titulo: esqueleto · monolito modular
+      estado: lista
+      intentos: 0
+    - id: T-002
+      titulo: Chequeo puro de fronteras del monolito modular
+      estado: lista
+      intentos: 4
+    - id: T-003
+      titulo: Arquetipo modular-monolith, raíz de módulos configurable y activación por defecto en proyecto nuevo
+      estado: lista
+      intentos: 2
+    - id: T-004
+      titulo: Reintento único por fronteras rotas en el bucle y violaciones guardadas en el estado
+      estado: lista
+      intentos: 3
+    - id: T-005
+      titulo: Paso consultivo de fronteras en ship, sección del handoff y acoplamiento en loom map
+      estado: lista
+      intentos: 1
+    - id: T-006
+      titulo: Prueba de punta a punta del monolito modular
+      estado: lista
+      intentos: 1

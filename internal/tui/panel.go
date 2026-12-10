@@ -18,10 +18,7 @@ func rgbColor(c [3]int) lipgloss.Color { return lipgloss.Color(mezclar(c, c, 0))
 func pintar(ls []lineaSticker, ancho int) []string {
 	out := make([]string, len(ls))
 	for i, l := range ls {
-		// MaxWidth corta a secas a media palabra; "…" dice que hay más
-		if r := []rune(l.texto); ancho > 1 && len(r) > ancho {
-			l.texto = string(r[:ancho-1]) + "…"
-		}
+		l.texto = cortarCeldas(l.texto, ancho)
 		out[i] = lipgloss.NewStyle().Foreground(rgbColor(l.color)).MaxWidth(ancho).Render(l.texto)
 	}
 	return out
@@ -52,7 +49,8 @@ type panelModel struct {
 	filas       []Fila
 	cursor      int
 	detalleID   string
-	detalle     []string
+	detalle     []lineaSticker
+	archivos    bool
 	mapaTexto   []string
 	offset      int
 	ancho, alto int
@@ -166,11 +164,9 @@ func (m *panelModel) cargar() {
 		m.cursor = max(0, min(m.cursor, len(planas(filas))-1))
 	}
 	if m.detalleID != "" {
-		m.detalle = textoPintado(detalleTarea(m.root, m.detalleID, m.ancho))
+		m.detalle = detalleTarea(m.root, m.detalleID, m.ancho, m.archivos)
 	}
 }
-
-func textoPintado(ls []lineaSticker) []string { return pintar(ls, 1000) }
 
 // planas lists the selectable tasks in the order the board draws them.
 func planas(filas []Fila) []Fila {
@@ -263,9 +259,15 @@ func (m panelModel) tecla(t string) panelModel {
 	case "enter":
 		if m.tab == 0 && m.detalleID == "" {
 			if ps := planas(m.filas); len(ps) > 0 {
-				m.detalleID, m.offset = ps[m.cursor].ID, 0
-				m.detalle = textoPintado(detalleTarea(m.root, m.detalleID, m.ancho))
+				m.detalleID, m.offset, m.archivos = ps[m.cursor].ID, 0, false
+				m.detalle = detalleTarea(m.root, m.detalleID, m.ancho, m.archivos)
 			}
+		}
+	case "a":
+		if m.detalleID != "" {
+			m.archivos = !m.archivos
+			m.detalle = detalleTarea(m.root, m.detalleID, m.ancho, m.archivos)
+			m.offset = 0
 		}
 	case "esc", "backspace":
 		m.detalleID, m.offset = "", 0
@@ -273,13 +275,12 @@ func (m panelModel) tecla(t string) panelModel {
 	m.cursor = max(0, min(m.cursor, len(planas(m.filas))-1))
 	// el tope va en el modelo: View recorta una copia, y un offset pasado
 	// del final hacía que subir tardara tantas teclas como se bajó de más
-	if scroll {
+	if m.detalleID != "" {
+		_, m.offset = encajarDetalle(m.detalle, m.offset, max(m.alto-3, 1))
+	} else if scroll {
 		total := len(m.mapaTexto)
 		if m.tab == 2 {
 			total = len(m.gitTexto)
-		}
-		if m.detalleID != "" {
-			total = len(m.detalle)
 		}
 		m.offset = max(0, min(m.offset, total-max(m.alto-3, 1)))
 	}
@@ -308,7 +309,9 @@ func (m panelModel) View() string {
 	pie := idioma.T("tab cambia · j/k · enter detalle · esc")
 	switch {
 	case m.detalleID != "":
-		lineas = m.detalle
+		ventana, _ := encajarDetalle(m.detalle, m.offset, cuerpoAlto)
+		lineas = pintar(ventana, ancho)
+		pie = idioma.T("j/k desplaza · a archivos · esc vuelve")
 	case m.tab == 1:
 		lineas = m.mapaTexto
 		pie = idioma.T("tab cambia · j/k o rueda desplaza · g/G inicio/fin")
@@ -330,9 +333,7 @@ func (m panelModel) View() string {
 		visibles = append(visibles, "")
 	}
 	cuerpo := lipgloss.NewStyle().MaxWidth(ancho).Render(strings.Join(visibles, "\n"))
-	if r := []rune(pie); ancho > 1 && len(r) > ancho {
-		pie = string(r[:ancho-1]) + "…"
-	}
+	pie = cortarCeldas(pie, ancho)
 	return cab + "\n\n" + cuerpo + "\n" + estiloApagado.MaxWidth(ancho).Render(pie)
 }
 
@@ -345,15 +346,15 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 	for i, l := range leerAvance(m.root, 3) {
 		switch {
 		case i == 0:
-			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(cortar(l, w)))
+			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(cortarCeldas(l, w)))
 		case strings.Contains(l, "error ·"):
 			r := []rune("  " + l)
 			avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(string(r[:min(len(r), w)])))
 			if len(r) > w {
-				avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(cortar("  "+string(r[w:]), w)))
+				avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(cortarCeldas("  "+string(r[w:]), w)))
 			}
 		default:
-			avance = append(avance, estiloApagado.Render(cortar("  "+l, w)))
+			avance = append(avance, estiloApagado.Render(cortarCeldas("  "+l, w)))
 		}
 	}
 	if len(avance) > 0 {
@@ -392,12 +393,4 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 	}
 	desde, hasta := ventana(lineaSel, len(ls), max(alto-len(avance), 1))
 	return append(avance, pintar(ls[desde:hasta], max(m.ancho, 20))...), 0
-}
-
-// cortar deja s en w columnas con "…" si sobra.
-func cortar(s string, w int) string {
-	if r := []rune(s); len(r) > w {
-		return string(r[:w-1]) + "…"
-	}
-	return s
 }

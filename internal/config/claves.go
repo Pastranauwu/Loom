@@ -18,6 +18,7 @@ var clavesTop = [][2]string{ // Spanish, English
 	{"recursion_max", "max_recursion"}, {"subagentes", "subagents"}, {"presupuesto_tokens", "token_budget"}, {"tope_tokens_tarea", "task_token_cap"},
 	{"estrategia", "strategy"}, {"reglas_import", "import_rules"}, {"presupuesto", "budget"}, {"modelos", "models"},
 	{"proveedores", "providers"}, {"agentes", "agents"}, {"aislamiento", "sandbox"},
+	{"raiz_modulos", "modules_root"},
 }
 
 // children of a block, by the block's Spanish name

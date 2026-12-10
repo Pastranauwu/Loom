@@ -9,6 +9,7 @@ import (
 
 	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/dna"
+	"github.com/Pastranauwu/loom/internal/fronteras"
 	"github.com/Pastranauwu/loom/internal/graph"
 	"github.com/Pastranauwu/loom/internal/ship"
 	"github.com/Pastranauwu/loom/internal/state"
@@ -77,6 +78,9 @@ func entradaMapa(root string, todos bool, profundidad int) (topo.Entrada, error,
 		return topo.Entrada{}, nil, err
 	}
 	e := topo.Entrada{Profundidad: profundidad, Todos: todos, Estados: map[string]string{}}
+	if fronteras.Activo(cfg.DNA) {
+		e.RaizModulos = cfg.RaizDeModulos()
+	}
 	var grafoErr error
 	if g, _, err := graph.Update(root, config.Dir(root)); err == nil {
 		e.Grafo = g

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Pastranauwu/loom/internal/budget"
 	"github.com/Pastranauwu/loom/internal/config"
@@ -289,7 +290,7 @@ func encajarTablero(filas []Fila, sel, aviso, filtro string, presupuesto []strin
 	if filtro != "" {
 		pie = append(pie, lineaSticker{texto: filtro, color: rgbEspera})
 	}
-	pie = append(pie, lineaSticker{texto: ayudaTablero(), color: rgbApagado})
+	pie = append(pie, lineaSticker{texto: ayudaTablero(ancho), color: rgbApagado})
 
 	libre := alto - 2*margenTablero
 	if alto > 0 && len(cab)+len(cuerpo)+len(pie) > libre {
@@ -313,8 +314,12 @@ func encajarTablero(filas []Fila, sel, aviso, filtro string, presupuesto []strin
 	return recortarAncho(append(append(cab, cuerpo...), pie...), ancho)
 }
 
-func ayudaTablero() string {
-	return idioma.T("j/k · / filtra · d detalle · s entrega · S todas · r reintenta · q sale")
+func ayudaTablero(ancho int) string {
+	larga := idioma.T("j/k · / filtra · d detalle · s entrega · S todas · r reintenta · q sale")
+	if ancho <= 0 || lipgloss.Width(larga) <= ancho-2*margenTablero {
+		return larga
+	}
+	return idioma.T("j/k · / · d · s · S · r · q sale")
 }
 
 // margenTablero es el borde transparente del sticker sobre el plasma.
@@ -328,9 +333,7 @@ func recortarAncho(ls []lineaSticker, ancho int) []lineaSticker {
 		return ls
 	}
 	for i, l := range ls {
-		if r := []rune(l.texto); len(r) > max {
-			ls[i].texto = string(r[:max-1]) + "…"
-		}
+		ls[i].texto = cortarCeldas(l.texto, max)
 	}
 	return ls
 }
@@ -379,6 +382,7 @@ type boardModel struct {
 	detalleID  string
 	detalle    []lineaSticker
 	desplazado int
+	archivos   bool
 
 	cursor      int
 	accion      Accion
@@ -473,7 +477,11 @@ func (m boardModel) tecla(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "q":
 			return m, tea.Quit
 		case "d", "esc", "enter":
-			m.detalleID, m.detalle, m.desplazado = "", nil, 0
+			m.detalleID, m.detalle, m.desplazado, m.archivos = "", nil, 0, false
+		case "a":
+			m.archivos = !m.archivos
+			m.detalle = detalleTarea(m.root, m.detalleID, m.ancho, m.archivos)
+			m.desplazar(0)
 		case "j", "down":
 			m.desplazar(1)
 		case "k", "up":
@@ -519,8 +527,8 @@ func (m boardModel) tecla(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.cursor = max(n-1, 0)
 	case "d", "enter":
 		if id := selectedID(m.filas, m.cursor); id != "" {
-			m.detalleID, m.desplazado = id, 0
-			m.detalle = detalleTarea(m.root, id, m.ancho)
+			m.detalleID, m.desplazado, m.archivos = id, 0, false
+			m.detalle = detalleTarea(m.root, id, m.ancho, m.archivos)
 		}
 	case "S":
 		listas := 0
@@ -588,16 +596,20 @@ func (m *boardModel) filtrar() {
 
 // desplazar mueve el panel de detalle sin pasarse del final.
 func (m *boardModel) desplazar(d int) {
-	tope := max(len(m.detalle)-m.altoDetalle(), 0)
-	m.desplazado = max(min(m.desplazado+d, tope), 0)
+	_, m.desplazado = encajarDetalle(m.detalle, m.desplazado+d, m.altoDetalle())
 }
 
-// altoDetalle son las líneas del detalle que caben, sin el pie.
+// altoDetalle son las líneas del detalle que caben, sin el pie ni la línea
+// en blanco que lo separa.
 func (m boardModel) altoDetalle() int {
 	if m.alto <= 0 {
 		return len(m.detalle)
 	}
-	return max(m.alto-2*margenTablero-2, 1)
+	pie := 1
+	if m.aviso != "" {
+		pie++
+	}
+	return max(m.alto-2*margenTablero-pie-1, 1)
 }
 
 // accionDeTecla traduce una tecla a la acción que el comando ejecutará,
@@ -630,20 +642,22 @@ func (m *boardModel) refrescar() {
 	m.filtrar()
 	m.presupuesto = lineasPresupuesto(m.root)
 	if m.detalleID != "" {
-		m.detalle = detalleTarea(m.root, m.detalleID, m.ancho)
+		m.detalle = detalleTarea(m.root, m.detalleID, m.ancho, m.archivos)
 		m.desplazar(0)
 	}
 }
 
 func (m boardModel) View() string {
 	if m.detalleID != "" {
-		hasta := min(m.desplazado+m.altoDetalle(), len(m.detalle))
-		ls := append([]lineaSticker{}, m.detalle[min(m.desplazado, hasta):hasta]...)
-		pie := "j/k desplaza · d vuelve · q sale"
-		if hasta < len(m.detalle) {
-			pie = "↓ " + strconv.Itoa(len(m.detalle)-hasta) + " líneas más · " + pie
+		var pie []lineaSticker
+		if m.aviso != "" {
+			pie = append(pie, lineaSticker{texto: m.aviso, color: rgbAlerta})
 		}
-		ls = append(ls, lineaSticker{}, lineaSticker{texto: pie, color: rgbApagado})
+		pie = append(pie, lineaSticker{texto: idioma.T("j/k desplaza · a archivos · d vuelve · q sale"), color: rgbApagado})
+		ls, desplazado := encajarDetalle(m.detalle, m.desplazado, m.altoDetalle())
+		m.desplazado = desplazado
+		ls = append(ls, lineaSticker{})
+		ls = append(ls, pie...)
 		return FondoPlasma(m.ancho, m.alto, m.t, m.params, recortarAncho(ls, m.ancho), margenTablero)
 	}
 	filtro := ""

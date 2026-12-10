@@ -79,9 +79,10 @@ func abrirPR(ctx context.Context, root string, r room.Room, base, titulo, cuerpo
 }
 
 // prExistente devuelve la URL del PR abierto para esta rama, si ya existe.
-// Cadena vacía si no hay ninguno o gh no puede confirmarlo.
+// Cadena vacía si no hay ninguno o gh no puede confirmarlo. Solo abiertos:
+// la rama de entrega se reusa y gh pr view devuelve también el mergeado.
 func prExistente(ctx context.Context, root, gh, rama string) string {
-	cmd := exec.CommandContext(ctx, gh, "pr", "view", rama, "--json", "url", "-q", ".url")
+	cmd := exec.CommandContext(ctx, gh, "pr", "view", rama, "--json", "url,state", "-q", `select(.state == "OPEN") | .url`)
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {

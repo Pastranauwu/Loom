@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/fronteras"
 	"github.com/Pastranauwu/loom/internal/room"
+	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -211,7 +213,18 @@ func Run(ctx context.Context, o Opciones) Resultado {
 		}
 	}
 
-	// 6.7 estricto — lo que deja pasar al compilador: ts-ignore, any, unsafe, Python sin tipos
+	// 6.7 fronteras — consultivo: muestra lo que el bucle guardó, nunca rechaza
+	act := fronteras.Activo(o.Config.DNA)
+	var guardadas []string
+	if act {
+		st, _ := state.Get(o.Root, o.Task.ID)
+		guardadas = st.Fronteras
+		if p, ok := pasoFronteras(act, guardadas, archivos); ok {
+			apuntar(p)
+		}
+	}
+
+	// 6.8 estricto — lo que deja pasar al compilador: ts-ignore, any, unsafe, Python sin tipos
 	if aplicaEstricto(archivos) {
 		if h := escanearEstricto(diff, o.Task); len(h) > 0 {
 			apuntar(Paso{"estricto", false, resumenHallazgos(h)})
@@ -220,7 +233,7 @@ func Run(ctx context.Context, o Opciones) Resultado {
 		apuntar(Paso{"estricto", true, idioma.T("sin código permisivo")})
 	}
 
-	// 6.8 tsconfig — opciones deprecadas que harían rebotar la suite, antes de correrla
+	// 6.9 tsconfig — opciones deprecadas que harían rebotar la suite, antes de correrla
 	if tocaTS(archivos) {
 		if p := config.TsconfigObsoleto(o.Room.Path); len(p) > 0 {
 			apuntar(Paso{"tsconfig", false, strings.Join(p, " · ")})
@@ -262,7 +275,7 @@ func Run(ctx context.Context, o Opciones) Resultado {
 	}
 
 	// 9. handoff — qué cambió, qué no, cómo verificar
-	cuerpo := generarHandoff(o.Task, archivos, mas, menos)
+	cuerpo := generarHandoff(o.Task, archivos, mas, menos) + seccionFronteras(act, guardadas)
 	apuntar(Paso{"handoff", true, ""})
 
 	// 10. pr — abrir y liberar el cuarto
