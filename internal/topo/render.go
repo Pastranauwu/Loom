@@ -100,7 +100,11 @@ func Texto(m Mapa, e Estilo) string {
 			if i == len(mods)-1 {
 				rama, hijo = "└─ ", "   "
 			}
-			fmt.Fprintf(&b, "%s%s %s\n", rama, mod.Ruta, e.f(e.Apagado, fmt.Sprintf("%d archivos · %d símbolos", mod.Archivos, mod.NumSimbolos)))
+			stats := fmt.Sprintf("%d archivos · %d símbolos", mod.Archivos, mod.NumSimbolos)
+			if mod.Acoplamiento != nil {
+				stats += fmt.Sprintf(" · acoplamiento %d", *mod.Acoplamiento)
+			}
+			fmt.Fprintf(&b, "%s%s %s\n", rama, mod.Ruta, e.f(e.Apagado, stats))
 			if mod.Proposito != "" {
 				fmt.Fprintf(&b, "%s%s\n", hijo, corto(mod.Proposito, 100))
 			}

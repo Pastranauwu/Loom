@@ -1,36 +1,41 @@
 package ship
 
-// pasoFronteras is the advisory "fronteras" step of the exit gate for a
-// project with modular-monolith in its DNA: it never rejects (OK is always
-// true) and its Detalle makes the boundary state visible. violaciones are
-// the lines the task loop saved in state.State.Fronteras; archivos are the
-// files of the task's diff. activo false means the step does not exist.
-//
-// Idea: when activo is false return (Paso{}, false). Otherwise the detail
-// joins three parts with " · ": the count of saved violations through
-// idioma.T("%d fronteras rotas") followed by the lines joined with "; "
-// (only if there are any), the warning AvisoNoCubiertos gives for the
-// uncovered extensions NoCubiertos finds in archivos (only if not empty),
-// and always the AvisoDatos text. Name "fronteras", OK true.
-// Cases:
-//   - activo false → (Paso{}, false)
-//   - activo, no violations, [a.go] → OK true, Detalle == fronteras.AvisoDatos()
-//   - activo, 2 violations, [a.go] → Detalle starts with the "2 fronteras rotas" text and contains both lines and AvisoDatos
-//   - activo, no violations, [lib.rs] → Detalle contains AvisoNoCubiertos([".rs"]) and AvisoDatos
+import (
+	"fmt"
+	"strings"
+
+	"github.com/Pastranauwu/loom/internal/fronteras"
+	"github.com/Pastranauwu/loom/internal/idioma"
+)
+
+// pasoFronteras is the advisory boundary step: it never rejects (OK is
+// always true) and its Detalle makes the boundary state visible.
 func pasoFronteras(activo bool, violaciones, archivos []string) (Paso, bool) {
-	panic("loom: sin implementar")
+	if !activo {
+		return Paso{}, false
+	}
+	var partes []string
+	if len(violaciones) > 0 {
+		partes = append(partes, fmt.Sprintf(idioma.T("%d fronteras rotas"), len(violaciones))+" · "+strings.Join(violaciones, "; "))
+	}
+	if aviso := fronteras.AvisoNoCubiertos(fronteras.NoCubiertos(archivos)); aviso != "" {
+		partes = append(partes, aviso)
+	}
+	partes = append(partes, fronteras.AvisoDatos())
+	return Paso{Nombre: "fronteras", OK: true, Detalle: strings.Join(partes, " · ")}, true
 }
 
-// seccionFronteras is the handoff section of a modular monolith, appended
-// after the body of generarHandoff; empty when activo is false.
-//
-// Idea: "\n## Fronteras\n" (through idioma.T for the title text), then one
-// "- [ ] <violación>" line per violation (pending work), then a line
-// "- " + fronteras.AvisoDatos(). Deterministic: same input, same bytes.
-// Cases:
-//   - activo false → ""
-//   - activo, nil → contains "## " and AvisoDatos, no "- [ ]"
-//   - activo, 2 violations → two "- [ ] " lines in the given order, then AvisoDatos
+// seccionFronteras is the handoff section of a modular monolith; empty when
+// activo is false.
 func seccionFronteras(activo bool, violaciones []string) string {
-	panic("loom: sin implementar")
+	if !activo {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n## " + idioma.T("Fronteras") + "\n")
+	for _, v := range violaciones {
+		b.WriteString("- [ ] " + v + "\n")
+	}
+	b.WriteString("- " + fronteras.AvisoDatos() + "\n")
+	return b.String()
 }
