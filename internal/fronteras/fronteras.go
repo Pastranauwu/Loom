@@ -3,8 +3,14 @@
 package fronteras
 
 import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+
 	"github.com/Pastranauwu/loom/internal/dna"
 	"github.com/Pastranauwu/loom/internal/graph"
+	"github.com/Pastranauwu/loom/internal/idioma"
 )
 
 // Arquetipo is the DNA name that turns the check on.
@@ -23,126 +29,220 @@ type Violacion struct {
 	Puerta  string `json:"puerta"`  // gate it should have used; empty when no import of that module is allowed (shared importing a module)
 }
 
+var extNoCubiertas = map[string]struct{}{
+	".rs":    {},
+	".java":  {},
+	".kt":    {},
+	".rb":    {},
+	".php":   {},
+	".cs":    {},
+	".swift": {},
+	".c":     {},
+	".cc":    {},
+	".cpp":   {},
+	".h":     {},
+	".scala": {},
+	".ex":    {},
+	".exs":   {},
+}
+
+func normalizarRaiz(raiz string) string {
+	raiz = strings.TrimRight(raiz, "/")
+	if raiz == "" {
+		return RaizPorDefecto
+	}
+	return raiz
+}
+
+func moduloArchivo(clave, raiz string) (string, bool) {
+	prefijo := raiz + "/"
+	if !strings.HasPrefix(clave, prefijo) {
+		return "", false
+	}
+	mod, _, ok := strings.Cut(clave[len(prefijo):], "/")
+	if !ok || mod == "" {
+		return "", false
+	}
+	return mod, true
+}
+
+func modulo(clave, raiz string) (string, bool) {
+	prefijo := raiz + "/"
+	if !strings.HasPrefix(clave, prefijo) {
+		return "", false
+	}
+	mod, _, _ := strings.Cut(clave[len(prefijo):], "/")
+	if mod == "" {
+		return "", false
+	}
+	return mod, true
+}
+
+func esPuerta(clave, raiz, m string) bool {
+	base := raiz + "/" + m
+	return clave == base || clave == base+"/index" || clave == base+"/__init__"
+}
+
 // Activo says whether the modular-monolith archetype is among the project's DNA.
-//
-// Idea: exact name match against Arquetipo, no trimming of case.
-// Cases:
-//   - []string{"crash-early", "modular-monolith"} → true
-//   - []string{"crash-early"} → false
-//   - nil → false
 func Activo(dna []string) bool {
-	panic("loom: sin implementar")
+	for _, d := range dna {
+		if d == Arquetipo {
+			return true
+		}
+	}
+	return false
 }
 
 // Violaciones returns every boundary violation in the graph, sorted by file
-// and then by import. raiz is the modules root without trailing slash
-// ("" means RaizPorDefecto).
-//
-// Idea: the module of a key is its second segment when the key starts with
-// raiz+"/" and has at least two segments ("modules/pedidos/app/x" → pedidos);
-// files directly in raiz or outside it belong to no module. The gate of
-// module m is raiz/m; the graph keys a Go package by its directory, a TS
-// index.* and a Python __init__ also by their directory, so the keys
-// raiz/m, raiz/m/index and raiz/m/__init__ all count as the gate. For each
-// file and each of its imports that falls in a module m:
-// importing file in m → allowed; importing file in shared and m != shared →
-// violation with empty Puerta; importing file in another module and m ==
-// shared → allowed; any other case → allowed only if the key is the gate,
-// else violation with Puerta raiz/m. Imports outside raiz are ignored.
-// A nil graph returns nil.
-// Cases:
-//   - modules/pagos/app/x.go imports modules/pedidos/internal/repo → {modules/pagos/app/x.go, modules/pedidos/internal/repo, modules/pedidos}
-//   - modules/pagos/app/x.go imports modules/pedidos → none
-//   - modules/pagos/app/x.ts imports modules/pedidos/index → none
-//   - modules/pagos/app/x.py imports modules/pedidos/domain/orden → violation with Puerta modules/pedidos
-//   - modules/pagos/app/x.go imports modules/pagos/internal/repo → none (own module)
-//   - modules/pagos/app/x.go imports modules/shared/dinero → none
-//   - modules/shared/x.go imports modules/pedidos → violation with Puerta ""
-//   - cmd/app/main.go imports modules/pedidos/internal/repo → violation with Puerta modules/pedidos
-//   - cmd/app/main.go imports modules/shared/dinero → violation with Puerta modules/shared
-//   - cmd/app/main.go imports internal/util → none (outside raiz)
-//   - raiz "src/mods": src/mods/a/x.go imports src/mods/b/internal/y → violation with Puerta src/mods/b
-//   - nil graph → nil
+// and then by import. raiz is the modules root ("" means RaizPorDefecto).
 func Violaciones(g *graph.Graph, raiz string) []Violacion {
-	panic("loom: sin implementar")
+	if g == nil {
+		return nil
+	}
+	raiz = normalizarRaiz(raiz)
+	var vs []Violacion
+	for archivo, nodo := range g.Files {
+		origen, enMod := moduloArchivo(archivo, raiz)
+		for _, imp := range nodo.Imports {
+			dest, ok := modulo(imp, raiz)
+			if !ok {
+				continue
+			}
+			if enMod && origen == dest {
+				continue
+			}
+			if enMod && origen == Compartido && dest != Compartido {
+				vs = append(vs, Violacion{Archivo: archivo, Import: imp})
+				continue
+			}
+			if enMod && dest == Compartido {
+				continue
+			}
+			if esPuerta(imp, raiz, dest) {
+				continue
+			}
+			vs = append(vs, Violacion{Archivo: archivo, Import: imp, Puerta: raiz + "/" + dest})
+		}
+	}
+	sort.Slice(vs, func(i, j int) bool {
+		if vs[i].Archivo != vs[j].Archivo {
+			return vs[i].Archivo < vs[j].Archivo
+		}
+		return vs[i].Import < vs[j].Import
+	})
+	return vs
 }
 
 // Introducidas keeps the violations whose file is among the changed files,
 // in the same order: the ones the current diff is responsible for.
-//
-// Idea: set of cambiados, filter by Archivo.
-// Cases:
-//   - vs in a.go and b.go, cambiados [b.go] → only the b.go one
-//   - cambiados empty → nil
 func Introducidas(vs []Violacion, cambiados []string) []Violacion {
-	panic("loom: sin implementar")
+	if len(vs) == 0 || len(cambiados) == 0 {
+		return nil
+	}
+	set := make(map[string]struct{}, len(cambiados))
+	for _, c := range cambiados {
+		set[c] = struct{}{}
+	}
+	var out []Violacion
+	for _, v := range vs {
+		if _, ok := set[v.Archivo]; ok {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // NoCubiertos returns, sorted and without repeats, the extensions of the
-// changed source files whose boundaries this package cannot verify: code
-// files that are not .go, .ts, .tsx, .js, .jsx, .mjs or .py.
-//
-// Idea: only known code extensions count as uncovered (.rs, .java, .kt,
-// .rb, .php, .cs, .swift, .c, .cc, .cpp, .h, .scala, .ex, .exs); docs,
-// config and data files are ignored, so a diff of README and yml says
-// nothing. Test files are not special.
-// Cases:
-//   - [src/lib.rs, a.go] → [".rs"]
-//   - [a.go, b.ts, c.py, README.md, x.yml] → nil
-//   - [x.rs, y.rs, z.java] → [".java", ".rs"]
+// changed source files whose boundaries this package cannot verify: known code
+// files outside Go, JS/TS and Python.
 func NoCubiertos(archivos []string) []string {
-	panic("loom: sin implementar")
+	var seen map[string]struct{}
+	for _, a := range archivos {
+		ext := strings.ToLower(path.Ext(a))
+		if _, ok := extNoCubiertas[ext]; !ok {
+			continue
+		}
+		if seen == nil {
+			seen = map[string]struct{}{}
+		}
+		seen[ext] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(seen))
+	for ext := range seen {
+		out = append(out, ext)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Mensaje is the human line of one violation, through idioma.T, lowercase
 // and without final period.
-//
-// Idea: "frontera rota · %s importa %s · usa %s" with the importing file's
-// directory, the import and the gate; with empty Puerta,
-// "frontera rota · %s importa %s · el núcleo compartido no importa otros módulos".
-// Both texts get their English version in internal/idioma.
-// Cases:
-//   - {modules/pagos/app/x.go, modules/pedidos/internal/repo, modules/pedidos} → "frontera rota · modules/pagos/app importa modules/pedidos/internal/repo · usa modules/pedidos" (Spanish)
-//   - {modules/shared/x.go, modules/pedidos, ""} → "frontera rota · modules/shared importa modules/pedidos · el núcleo compartido no importa otros módulos" (Spanish)
 func Mensaje(v Violacion) string {
-	panic("loom: sin implementar")
+	dir := path.Dir(v.Archivo)
+	if v.Puerta == "" {
+		return fmt.Sprintf(
+			idioma.T("frontera rota · %s importa %s · el núcleo compartido no importa otros módulos"),
+			dir, v.Import,
+		)
+	}
+	return fmt.Sprintf(
+		idioma.T("frontera rota · %s importa %s · usa %s"),
+		dir, v.Import, v.Puerta,
+	)
 }
 
 // AvisoNoCubiertos is the warning for a diff that touches languages the
 // check does not cover, through idioma.T; empty when exts is empty.
-//
-// Idea: "fronteras sin verificar en %s · revisa a mano que no crucen módulos"
-// with the extensions joined by ", ".
-// Cases:
-//   - [".rs"] → "fronteras sin verificar en .rs · revisa a mano que no crucen módulos" (Spanish)
-//   - nil → ""
 func AvisoNoCubiertos(exts []string) string {
-	panic("loom: sin implementar")
+	if len(exts) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(
+		idioma.T("fronteras sin verificar en %s · revisa a mano que no crucen módulos"),
+		strings.Join(exts, ", "),
+	)
 }
 
 // AvisoDatos is the fixed declaration that data ownership between modules
 // is not checked by code, through idioma.T.
-//
-// Idea: "dueño de los datos sin verificar · ningún chequeo impide que un módulo lea o escriba tablas de otro"
-// Cases:
-//   - Spanish → that exact text; English → its translation, non-empty and different
 func AvisoDatos() string {
-	panic("loom: sin implementar")
+	return idioma.T("dueño de los datos sin verificar · ningún chequeo impide que un módulo lea o escriba tablas de otro")
 }
 
 // Acoplamiento counts, for every module under raiz that has at least one
 // file in the graph, how many other modules import its gate. Code outside
 // raiz does not count; a module never counts itself. raiz "" means
 // RaizPorDefecto; a nil graph returns an empty map.
-//
-// Idea: same module and gate rules as Violaciones; for each file in module
-// A and each import that is the gate of module B != A, add A to the set of
-// B; the result maps "raiz/B" to the size of the set, with 0 for modules
-// nobody imports.
-// Cases:
-//   - pagos and envios import modules/pedidos, cmd/main.go imports modules/pagos → {modules/pedidos: 2, modules/pagos: 0, modules/envios: 0}
-//   - pagos imports modules/pedidos twice from two files → modules/pedidos: 1
-//   - pagos imports modules/pedidos/internal/repo (not the gate) → modules/pedidos: 0
 func Acoplamiento(g *graph.Graph, raiz string) map[string]int {
-	panic("loom: sin implementar")
+	res := map[string]int{}
+	if g == nil {
+		return res
+	}
+	raiz = normalizarRaiz(raiz)
+	modulos := map[string]struct{}{}
+	importadores := map[string]map[string]struct{}{}
+	for archivo, nodo := range g.Files {
+		origen, enMod := moduloArchivo(archivo, raiz)
+		if !enMod {
+			continue
+		}
+		modulos[origen] = struct{}{}
+		for _, imp := range nodo.Imports {
+			dest, ok := modulo(imp, raiz)
+			if !ok || dest == origen || !esPuerta(imp, raiz, dest) {
+				continue
+			}
+			if importadores[dest] == nil {
+				importadores[dest] = map[string]struct{}{}
+			}
+			importadores[dest][origen] = struct{}{}
+		}
+	}
+	for m := range modulos {
+		res[raiz+"/"+m] = len(importadores[m])
+	}
+	return res
 }
