@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Pastranauwu/loom/internal/state"
 )
@@ -259,7 +260,7 @@ func TestBoardKeyDSiempreDisponible(t *testing.T) {
 		m := boardModel{filas: []Fila{{ID: "T-001", Estado: estado}}, params: DefaultPlasma()}
 		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 		bm := next.(boardModel)
-		if bm.detalleID != "T-001" || cmd != nil || !strings.Contains(bm.View(), "INTENTOS") {
+		if bm.detalleID != "T-001" || cmd != nil || !strings.Contains(bm.View(), "Intentos") {
 			t.Errorf("estado %s: d debe abrir el detalle sin salir del tablero", estado)
 		}
 		next, _ = bm.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
@@ -294,7 +295,7 @@ func TestTableroQueNoCabeSigueAlCursor(t *testing.T) {
 		t.Errorf("la tarea seleccionada, el aviso de recorte o la ayuda no están:\n%s", texto)
 	}
 	for _, l := range ls {
-		if n := len([]rune(l.texto)); n > 80-2*margenTablero {
+		if n := lipgloss.Width(l.texto); n > 80-2*margenTablero {
 			t.Errorf("línea de %d columnas en una terminal de 80: %q", n, l.texto)
 		}
 	}

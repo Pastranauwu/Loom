@@ -46,6 +46,7 @@ var textos = map[string]string{
 	"presupuesto ": "budget ", " tareas": " tasks", " líneas más arriba": " lines above", " líneas más abajo": " lines below",
 	"sin tareas · empieza con loom plan \"lo que necesitas\"":                 "no tasks · start with loom plan \"what you need\"",
 	"j/k · / filtra · d detalle · s entrega · S todas · r reintenta · q sale": "j/k · / filter · d detail · s ship · S all · r retry · q quit",
+	"j/k · / · d · s · S · r · q sale":                                        "j/k · / · d · s · S · r · q quit",
 	// exit gate
 	"ESCLUSA DE SALIDA · ": "EXIT GATE · ",
 	"historial":            "history", "ruido": "noise", "secretos": "secrets", "presupuesto": "budget",
@@ -59,8 +60,18 @@ var textos = map[string]string{
 	"j/k mueve · espacio marca · a todas · n ninguna · enter confirma · q cancela": "j/k move · space mark · a all · n none · enter confirm · q cancel",
 	" más arriba": " above", " más abajo": " below", "interrumpido": "interrupted",
 	// task detail
-	"INTENTOS · ": "ATTEMPTS · ", "  la tarea todavía no corre": "  the task has not run yet", " · salida ": " · exit ",
-	"    archivos": "    files", "    revertido": "    reverted",
+	"  la tarea todavía no corre":        "  the task has not run yet",
+	"Qué hace y por qué":                 "What it does and why",
+	"Cómo se verifica y qué puede tocar": "How it is checked and what it may touch",
+	"Estado":                             "Status", "Por qué": "Why", "Termina cuando": "Done when", "Puede tocar": "May touch",
+	"Espera a": "Waits for", "Peso": "Weight", "Pregunta": "Question",
+	"Intentos": "Attempts", " archivos": " files", " · a despliega": " · a expands",
+	"falló sin motivo registrado":                   "failed with no recorded reason",
+	"salió de su alcance: ":                         "went out of scope: ",
+	"el revisor pidió cambios: ":                    "the reviewer asked for changes: ",
+	"intento ":                                      "attempt ",
+	"j/k desplaza · a archivos · d vuelve · q sale": "j/k scroll · a files · d back · q quit",
+	"j/k desplaza · a archivos · esc vuelve":        "j/k scroll · a files · esc back",
 	// commands
 	"✓ dna activo: %s": "✓ active dna: %s", "· sin dna · loom dna add <nombre>": "· no dna · loom dna add <name>",
 	"cancelado · no se escribió nada": "cancelled · nothing was written", "descartado · no se escribió nada": "discarded · nothing was written",

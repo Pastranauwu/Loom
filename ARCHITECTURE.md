@@ -1,6 +1,6 @@
 # Arquitectura
 
-loom es un CLI de Go con núcleo funcional: las decisiones son funciones puras en `internal/`, y los efectos (git, archivos, modelos, procesos) viven en los bordes, sobre todo en `cmd/loom`. El detalle de cada pieza está en `docs/ARQUITECTURA.md` (en inglés, `docs/ARCHITECTURE.md`). Este documento cubre el cambio en curso: **el arquetipo `modular-monolith` y su chequeo de fronteras**.
+loom es un CLI de Go con núcleo funcional: las decisiones son funciones puras en `internal/`, y los efectos (git, archivos, modelos, procesos) viven en los bordes, sobre todo en `cmd/loom`. El detalle de cada pieza está en `docs/ARQUITECTURA.md` (en inglés, `docs/ARCHITECTURE.md`). Este documento cubre los cambios recientes: **el arquetipo `modular-monolith` y su chequeo de fronteras**, y al final **el rediseño de la vista de tareas** (el que está en curso).
 
 ## Módulos del cambio
 
@@ -50,3 +50,55 @@ dna      ──► stdlib
 - `internal/loop`: agente falso y `Options.Fronteras` falsa (como la de `Estricto`).
 - `internal/ship`, `internal/topo`: funciones puras.
 - `cmd/loom/fronteras_e2e_test.go`: repo git temporal con módulos Go, el grafo real y el recorrido violación → mensaje → paso → handoff → acoplamiento.
+
+## Cambio en curso: rediseño de la vista de tareas
+
+Es solo de la TUI (`internal/tui`) y sus textos (`internal/idioma`). Las salidas `--plain` y `--json` de los comandos no cambian. No hay dependencias nuevas: el ancho se mide con `github.com/charmbracelet/x/ansi`, que ya llega con lipgloss.
+
+| Archivo | Responsabilidad |
+|---|---|
+| `internal/tui/detalle_bloques.go` (nuevo) | Funciones puras del detalle: `motivoFallo`, `intentoAprobado`, `marcaIntento`, `resumenIntento`, `cortarCeldas` (corta por celdas de pantalla) y `encajarDetalle` (la ventana desplazable con «↑/↓ N líneas más»). |
+| `internal/tui/detalle.go` | `detalleTarea(root, id, ancho, archivos)` arma tres bloques con título: «Qué hace y por qué», «Cómo se verifica y qué puede tocar» e «Intentos». Lo que no puede leer lo omite, igual que antes. |
+| `internal/tui/board.go` | Lista y detalle del tablero: las filas se cortan con `cortarCeldas`, la ayuda y los avisos tienen sus líneas reservadas y el detalle pasa por `encajarDetalle`. La tecla `a` pliega o despliega los archivos. |
+| `internal/tui/panel.go` | Lo mismo en la pestaña de tareas de `loom ide`: `pintar` y `cortar` miden por celdas y el detalle usa `encajarDetalle`. |
+| `internal/idioma/ui.go` | La versión en inglés de cada etiqueta nueva. |
+
+### Cómo se ve el detalle
+
+```
+T-012  título completo, partido en varias líneas
+       si no cabe en una
+
+Qué hace y por qué                       ← presion, mayúscula inicial
+Estado          en curso                 ← etiqueta en apagado y de ancho fijo (anchoEtiqueta), valor en tinta
+Por qué         · paso uno
+                · paso dos
+
+Cómo se verifica y qué puede tocar
+Termina cuando  pasa TestX en ./internal/x
+                go test -run '^TestX$' ./internal/x   ← apagado
+Puede tocar     internal/x/x.go, internal/x/x_test.go
+Espera a        T-010
+Peso            medium
+
+Intentos · 2
+✗ --- FAIL: TestX (motivo)               ← alerta; con plano, "x"
+  sonnet · 2m05s · 0.42 USD               ← apagado; los tokens solo aparecen si no hay costo
+  3 archivos (a despliega)                ← apagado
+  .loom/logs/T-012-1.log                  ← apagado
+✓ intento 2                              ← presion; con plano, "ok"
+  sonnet · 1m10s · 0.20 USD
+```
+
+- Etiquetas en lenguaje llano y a través de `idioma.T`: Estado, Por qué, Termina cuando, Puede tocar, Espera a, Peso. Los nombres técnicos (`listo_cuando`, `tocar_solo`, `depende_de`) quedan solo en `--plain`/`--json`.
+- Un campo vacío no se dibuja. Un bloque sin campos tampoco, salvo «Intentos», que siempre muestra su línea de estado («el intento 1 está corriendo», «la tarea todavía no corre»).
+- Los colores salen del tema: `rgbPresion`, `rgbApagado`, `rgbAlerta`, `rgbEspera` y `rgbTinta`. No hay cajas, hex sueltos ni emojis.
+
+### Flujo
+
+`boardModel`/`panelModel` → `detalleTarea(..., archivos)` → `[]lineaSticker` completo → `encajarDetalle(ls, desplazado, alto - pie)` → `cortarCeldas` en cada línea → pie (avisos y ayuda) debajo, siempre visible.
+
+### Cómo se prueba
+
+- `internal/tui/detalle_bloques_test.go`: pruebas de tabla sobre las funciones puras.
+- `internal/tui/detalle_vista_test.go`: un repo temporal con contrato, estado y `attempts.jsonl` escritos a mano. Recorre el tablero con teclas (d, j/k, a) a 80x24 y comprueba bloques, orden, motivo, plegado, indicadores y que ninguna línea pase del ancho ni tape la ayuda.
