@@ -233,7 +233,7 @@ func checkFallaHoy(ctx context.Context, root, listoCuando string, timeout time.D
 		}
 		// go test -run TestNueva sale 0 con "[no tests to run]" mientras
 		// el constructor no escribe la prueba: no ejecutó nada, no "ya pasa"
-		if task.SinPruebas(string(out)) {
+		if task.SinPruebas(string(out)) || task.FiltroSinPrueba(string(out)) {
 			return Check{"falla hoy", true, "verde solo porque todavía no corre ninguna prueba"}
 		}
 		return Check{"falla hoy", false, "listo_cuando ya pasa · nada que hacer: si el cambio es nuevo, escribe primero la prueba que lo exige (que falle hoy) y ponla en listo_cuando; si ya estaba hecho, borra la tarea con loom task rm"}

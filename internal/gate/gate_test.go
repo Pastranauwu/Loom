@@ -441,6 +441,14 @@ func TestFallaHoyNoRechazaSiNoCorreNingunaPrueba(t *testing.T) {
 	if c := checkFallaHoy(ctx, root, vacio, time.Minute, false); !c.OK {
 		t.Errorf("un filtro -run que no encuentra la prueba todavía no ejecutó nada: %+v", c)
 	}
+	mezcla := `printf 'ok  \tviejo\t0.01s\n' && printf 'ok  \tx\t0.003s [no tests to run]\n'`
+	if c := checkFallaHoy(ctx, root, mezcla, time.Minute, false); !c.OK {
+		t.Errorf("pruebas viejas verdes no prueban que la nueva exista: %+v", c)
+	}
+	ruido := `printf 'ok  \tx\t0.01s\n?   \ty\t[no test files]\n'`
+	if c := checkFallaHoy(ctx, root, ruido, time.Minute, false); c.OK {
+		t.Errorf("un paquete sin pruebas en ./... es ruido, no prueba faltante: %+v", c)
+	}
 	corrio := `printf 'ok  \tx\t0.003s\n'`
 	if c := checkFallaHoy(ctx, root, corrio, time.Minute, false); c.OK {
 		t.Errorf("con pruebas que corrieron y pasan, la tarea no tiene sentido: %+v", c)

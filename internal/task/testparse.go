@@ -117,6 +117,16 @@ func SinPruebas(salida string) bool {
 	return !corrioRE.MatchString(strings.Join(limpia, "\n"))
 }
 
+// filtroVacioRE reconoce un filtro de pruebas que no encontró nada; no
+// incluye "[no test files]", que en un ./... es ruido legítimo.
+var filtroVacioRE = regexp.MustCompile(`(?i)no tests to run|no tests ran|no tests found|collected 0 items`)
+
+// FiltroSinPrueba reporta si alguna parte de la salida es un filtro de
+// pruebas que no encontró la prueba pedida (go test -run TestNueva antes
+// de escribirla). En un listo_cuando con varios comandos, las pruebas
+// viejas que sí corren no prueban que la nueva exista.
+func FiltroSinPrueba(salida string) bool { return filtroVacioRE.MatchString(salida) }
+
 // noCorrioRE reconoce la salida de un runner que no llegó a ejecutar la
 // prueba pedida: el archivo no existe o el filtro no encontró nada.
 var noCorrioRE = regexp.MustCompile(`(?i)no test files found|no tests? found|no tests ran|file or directory not found|matched no packages|no go files in|cannot find module .*\.(test|spec)\.|collected 0 items`)
