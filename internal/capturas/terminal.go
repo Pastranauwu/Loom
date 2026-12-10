@@ -76,6 +76,9 @@ func CapturarTerminal(ctx context.Context, dir string, p Pantallas, env []string
 				pantalla = quieta(ctx, tmux, s)
 			}
 			tmux("kill-session", "-t", s)
+			if strings.Contains(pantalla, "Pane is dead") {
+				return fotos, fmt.Errorf(idioma.T("la app murió al arrancar · revisa %s"), registro.Name())
+			}
 			foto := filepath.Join(outDir, fmt.Sprintf("%02d-%s-%dx%d.txt", i, nombre(teclas), t.Ancho, t.Alto))
 			if err := os.WriteFile(foto, []byte(pantalla), 0o644); err != nil {
 				return fotos, err

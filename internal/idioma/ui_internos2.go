@@ -42,6 +42,7 @@ var internos2 = map[string]string{
 	"depende_de": "depends_on", "peso": "weight", "pregunta": "question", "    agente": "    agent",
 	"    revisor": "    reviewer", "pasa ": "passes ", " en ": " in ", "pasan las pruebas de ": "tests pass in ",
 	"pasan las pruebas de cargo": "cargo tests pass", "  el intento 1 está corriendo": "  attempt 1 is running",
+	"la app murió al arrancar · revisa %s": "the app died on start · check %s", "pantallas": "screens",
 	"%d pantallas en %s":                    "%d screens in %s",
 	"las pruebas tardaron más de %s":        "the tests took more than %s",
 	"%d fallos que la base no tenía: %s · ": "%d failures the base did not have: %s · ",
