@@ -5,86 +5,113 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Pastranauwu/loom/internal/idioma"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/idioma"
 	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
-// detalleTarea arma el panel de detalle de una tarea: su contrato y lo
-// que pasó en cada intento. Antes la tecla d salía del tablero a
-// `loom logs` y había que volver a abrirlo para mirar la siguiente.
-// Lo que no se puede leer se omite: el panel no falla.
-func detalleTarea(root, id string, ancho int) []lineaSticker {
+func detalleTarea(root, id string, ancho int, archivos bool) []lineaSticker {
 	ancho -= 2 * margenTablero
 	if ancho < 20 {
 		ancho = 76
 	}
 	var ls []lineaSticker
-	campo := func(nombre, valor string, color [3]int) {
-		if nombre != "" {
-			nombre = idioma.T(nombre)
-		}
-		if valor == "" {
-			return
-		}
-		for i, l := range envolver(valor, ancho-14) {
-			if i > 0 {
-				nombre = ""
-			}
-			ls = append(ls, lineaSticker{texto: nombre + strings.Repeat(" ", 14-len([]rune(nombre))) + l, color: color})
-		}
-	}
 
 	t, _ := task.Load(config.TasksDir(root), id)
 	st, _ := state.Get(root, id)
-	ls = append(ls, lineaSticker{texto: id + "  " + t.Titulo, color: rgbPresion}, lineaSticker{})
-	campo("estado", idioma.T(strings.ReplaceAll(st.Estado, "_", " ")), rgbTinta)
+
+	columna := lipgloss.Width(id) + 2
+	for i, l := range envolver(t.Titulo, max(ancho-columna, 1)) {
+		if i == 0 {
+			ls = append(ls, lineaSticker{texto: id + "  " + l, color: rgbPresion})
+		} else {
+			ls = append(ls, lineaSticker{texto: strings.Repeat(" ", columna) + l, color: rgbPresion})
+		}
+	}
+
+	bloque := func(titulo string) {
+		ls = append(ls, lineaSticker{}, lineaSticker{texto: idioma.T(titulo), color: rgbPresion})
+	}
+	campo := func(nombre, valor string, color [3]int) {
+		if valor == "" {
+			return
+		}
+		etiqueta := strings.Repeat(" ", anchoEtiqueta)
+		if nombre != "" {
+			n := idioma.T(nombre)
+			etiqueta = n + strings.Repeat(" ", max(anchoEtiqueta-lipgloss.Width(n), 0))
+		}
+		for i, l := range envolver(valor, max(ancho-anchoEtiqueta, 1)) {
+			if i > 0 {
+				etiqueta = strings.Repeat(" ", anchoEtiqueta)
+			}
+			ls = append(ls, lineaSticker{texto: etiqueta + l, color: color})
+		}
+	}
+
+	bloque("Qué hace y por qué")
+	campo("Estado", idioma.T(strings.ReplaceAll(st.Estado, "_", " ")), rgbTinta)
 	for i, f := range frases(t.Porque) {
-		nombre := "porque"
+		nombre := "Por qué"
 		if i > 0 {
 			nombre = ""
 		}
 		campo(nombre, "· "+f, rgbTinta)
 	}
+	campo("Pregunta", st.Pregunta, rgbAlerta)
+
+	bloque("Cómo se verifica y qué puede tocar")
 	resumen, cmd := listoLegible(t.ListoCuando)
-	campo("listo_cuando", resumen, rgbTinta)
-	campo("", cmd, rgbApagado)
-	campo("tocar_solo", strings.Join(t.TocarSolo, ", "), rgbTinta)
-	campo("depende_de", strings.Join(t.DependeDe, ", "), rgbTinta)
-	campo("peso", t.Peso, rgbTinta)
-	campo("pregunta", st.Pregunta, rgbAlerta)
+	campo("Termina cuando", resumen, rgbTinta)
+	if cmd != "" && cmd != resumen {
+		campo("", cmd, rgbApagado)
+	}
+	campo("Puede tocar", strings.Join(t.TocarSolo, ", "), rgbTinta)
+	campo("Espera a", strings.Join(t.DependeDe, ", "), rgbTinta)
+	campo("Peso", t.Peso, rgbTinta)
 
 	intentos, _ := loop.ReadAttempts(root, id)
-	ls = append(ls, lineaSticker{}, lineaSticker{texto: idioma.T("INTENTOS · ") + strconv.Itoa(len(intentos)), color: rgbPresion})
+	ls = append(ls, lineaSticker{}, lineaSticker{texto: idioma.T("Intentos") + " · " + strconv.Itoa(len(intentos)), color: rgbPresion})
 	switch {
 	case len(intentos) == 0 && st.Estado == state.EnCurso:
-		// el intento se anota al terminar: mientras corre el primero no hay nada en attempts.jsonl
 		ls = append(ls, lineaSticker{texto: idioma.T("  el intento 1 está corriendo"), color: rgbEspera})
 	case len(intentos) == 0:
 		ls = append(ls, lineaSticker{texto: idioma.T("  la tarea todavía no corre"), color: rgbApagado})
 	}
 	for _, a := range intentos {
-		salida, color := "—", rgbAlerta
-		if a.SalidaCodigo != nil {
-			salida = strconv.Itoa(*a.SalidaCodigo)
-			if *a.SalidaCodigo == 0 && (a.Revision == nil || a.Revision.Aprobada) {
-				color = rgbPresion
+		if intentoAprobado(a) {
+			ls = append(ls, lineaSticker{texto: marcaIntento(true, false) + " " + idioma.T("intento ") + strconv.Itoa(a.Intento), color: rgbPresion})
+		} else {
+			for i, l := range envolver(motivoFallo(a), max(ancho-2, 1)) {
+				prefijo := "  "
+				if i == 0 {
+					prefijo = marcaIntento(false, false) + " "
+				}
+				ls = append(ls, lineaSticker{texto: prefijo + l, color: rgbAlerta})
 			}
 		}
-		ls = append(ls, lineaSticker{texto: "  " + strconv.Itoa(a.Intento) + idioma.T(" · salida ") + salida +
-			" · +" + strconv.Itoa(a.LineasMas) + "/-" + strconv.Itoa(a.LineasMenos) +
-			" · " + a.Modelo + " · " + strconv.Itoa(a.Tokens.Entrada) + "↑/" + strconv.Itoa(a.Tokens.Salida) + "↓ tokens", color: color})
-		campo(idioma.T("    archivos"), strings.Join(a.ArchivosTocados, ", "), rgbApagado)
-		campo(idioma.T("    revertido"), strings.Join(a.RevertidosFueraDeAlcance, ", "), rgbAlerta)
-		campo("    agente", a.ErrorAgente, rgbAlerta)
-		if a.Revision != nil {
-			campo("    revisor", a.Revision.Cambios, rgbEspera)
-			campo("    visual", a.Revision.Visual, rgbEspera)
+		if r := resumenIntento(a); r != "" {
+			ls = append(ls, lineaSticker{texto: "  " + r, color: rgbApagado})
 		}
-		campo("    log", a.Log, rgbApagado)
+		if n := len(a.ArchivosTocados); n > 0 {
+			if archivos {
+				for _, f := range a.ArchivosTocados {
+					ls = append(ls, lineaSticker{texto: "    " + f, color: rgbApagado})
+				}
+			} else {
+				ls = append(ls, lineaSticker{texto: "  " + strconv.Itoa(n) + idioma.T(" archivos") + idioma.T(" · a despliega"), color: rgbApagado})
+			}
+		}
+		if a.Revision != nil && a.Revision.Visual != "" {
+			ls = append(ls, lineaSticker{texto: "  " + a.Revision.Visual, color: rgbEspera})
+		}
+		if a.Log != "" {
+			ls = append(ls, lineaSticker{texto: "  " + a.Log, color: rgbApagado})
+		}
 	}
 	return ls
 }
@@ -128,10 +155,8 @@ var (
 	reCargo   = regexp.MustCompile(`cargo test(?:\s+([\w:]+))?`)
 )
 
-// listoLegible quita el prefijo de verificar que el esqueleto antepone a
-// cada tarea (conVerificar: "<verificar> && (<prueba>)") y resume la
-// prueba en palabras. Sin forma conocida, el resumen queda vacío y se ve
-// solo el comando.
+// listoLegible resume la prueba de listo_cuando en palabras; si no
+// reconoce el comando, devuelve el comando como resumen y cmd vacío.
 func listoLegible(listo string) (resumen, cmd string) {
 	cmd = strings.TrimSpace(listo)
 	if i := strings.Index(cmd, " && ("); i >= 0 && strings.HasSuffix(cmd, ")") {
