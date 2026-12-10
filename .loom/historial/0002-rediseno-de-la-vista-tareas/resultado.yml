@@ -1,0 +1,32 @@
+fecha: "2026-12-10"
+rama: loom/_entrega
+commit: ""
+estado: probado
+criterios:
+    - criterio: la suite pasa
+      comando: go test ./...
+      resultado: pasó
+    - criterio: vet limpio
+      comando: go vet ./...
+      resultado: pasó
+    - criterio: las pruebas de la TUI pasan
+      comando: go test ./internal/tui/ -count=1
+      resultado: pasó
+    - criterio: vet limpio
+      comando: go vet ./...
+      resultado: pasó
+    - comando: test -f internal/tui/detalle_vista_test.go && go test ./internal/tui/ -run TestDetalleVista -count=1
+      resultado: pasó
+tareas:
+    - id: T-007
+      titulo: esqueleto · rediseño de la vista tareas
+      estado: lista
+      intentos: 0
+    - id: T-008
+      titulo: rediseño del detalle y la lista de tareas en la tui
+      estado: lista
+      intentos: 2
+    - id: T-009
+      titulo: prueba de punta a punta de la vista de tareas
+      estado: lista
+      intentos: 1

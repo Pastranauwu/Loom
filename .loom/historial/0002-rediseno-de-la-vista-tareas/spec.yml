@@ -1,0 +1,30 @@
+feature: rediseño de la vista tareas
+why: el detalle de una tarea no se entiende (campos técnicos sueltos, el motivo de un fallo no aparece) y en la lista y el panel los textos largos se desbordan y pisan la ayuda de abajo.
+requirements:
+  - el detalle de una tarea se arma en tres bloques con título, en este orden - "Qué hace y por qué", "Cómo se verifica y qué puede tocar", "Intentos"
+  - el bloque "Qué hace y por qué" muestra el título completo partido en varias líneas (nunca recortado), el estado en palabras y el porqué en frases
+  - el bloque "Cómo se verifica y qué puede tocar" muestra "Termina cuando" (resumen legible y debajo el comando real atenuado), "Puede tocar", "Espera a" (depende_de) y el peso; un campo vacío no se dibuja
+  - cada intento fallido muestra primero, en su propia línea, el motivo del fallo en lenguaje legible, tomado de Fallo, ErrorAgente, los cambios pedidos por el revisor o los archivos revertidos por salir de alcance, en ese orden de preferencia; si no hay ninguno dice "falló sin motivo registrado"
+  - debajo del motivo, cada intento muestra en una línea modelo, duración y costo en USD; los tokens solo aparecen si no hay costo
+  - la lista de archivos tocados de un intento aparece plegada como "N archivos" y se despliega con una tecla en el detalle; la ruta del log sigue visible atenuada
+  - el intento en curso o la tarea sin intentos conserva su línea de estado actual ("el intento 1 está corriendo", "la tarea todavía no corre")
+  - las etiquetas del detalle son en lenguaje llano (Termina cuando, Puede tocar, Por qué, Espera a, Peso, Estado) y pasan por idioma.T con su versión en inglés; los nombres técnicos (listo_cuando, tocar_solo, depende_de) solo quedan en la salida --plain y --json
+  - en la lista del tablero y en la vista de tareas del panel cada fila se corta con "…" al ancho visible real de la terminal, medido en celdas de pantalla (no en bytes ni en runas), de modo que acentos, iconos y caracteres anchos no la desborden
+  - la línea de ayuda de abajo y los avisos tienen su espacio reservado: el contenido se desplaza o se corta antes de encimarse sobre ellos, también en el detalle cuando es más alto que la terminal
+  - el detalle se puede desplazar con j/k o flechas cuando no cabe, con indicadores "↑ N líneas más arriba" / "↓ N líneas más abajo"
+rules:
+  - sin dependencias nuevas; lo que mide ancho usa lo que ya trae charmbracelet (lipgloss / x/ansi)
+  - los colores salen del tema actual (presion, apagado, alerta, espera, tinta); ningún hex suelto en la TUI
+  - "dirección de diseño - sobrio y compacto, como lazygit y el detalle de un issue en gh: un título de bloque en color de acento (presion) en mayúscula inicial, separado del bloque anterior por una línea en blanco; etiquetas alineadas en una columna atenuada (apagado) de ancho fijo; valores en tinta; lo que falla en alerta. Nada de cajas anidadas, emojis ni más de un acento"
+  - "elemento distintivo - el motivo del fallo de cada intento abre con un marcador '✗' en alerta y el intento aprobado con '✓' en presion; con --plain se usan 'x' y 'ok'"
+  - la salida --plain y --json de los comandos existentes no cambia salvo donde este spec lo dice
+  - el detalle no falla nunca - lo que no se puede leer se omite, como hoy
+acceptance:
+  - criterion: la suite pasa
+    command: go test ./...
+  - criterion: vet limpio
+    command: go vet ./...
+  - criterion: las pruebas de la TUI pasan
+    command: go test ./internal/tui/ -count=1
+constraints:
+  dont_touch: [".loom/**", "go.mod", "go.sum", "internal/loop/**", "internal/state/**", "internal/ship/**"]
