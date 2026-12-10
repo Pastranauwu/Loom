@@ -318,7 +318,8 @@ const marcaVisual = "VISUAL REVIEW. "
 // otra vez. Lo que siga sin cumplir queda en un archivo y en un aviso: la
 // entrega no se frena por el gusto de un modelo. Devuelve el resultado
 // nuevo de la tarea reabierta, o nil.
-func visualFinal(ctx context.Context, root string, cfg config.Config, ex executor.Executor, aprobadas []task.Task, conIntegra bool, instalar func() error, gastar func(executor.Executor, loop.Tokens), reparar func(task.Task) runResult) *runResult {
+func visualFinal(ctx context.Context, root string, cfg config.Config, ex executor.Executor, aprobadas []task.Task, conIntegra bool, instalar func() error, gastarAntes func(executor.Executor, loop.Tokens), reparar func(task.Task) runResult) *runResult {
+	var gastar func(executor.Executor, loop.Tokens)
 	var uis []task.Task
 	for _, t := range aprobadas {
 		tui := cfg.Pantallas.EsTerminal() && (skills.TocaTUI(filepath.Join(room.Dir(root), "_integra"), t.TocarSolo) || skills.TocaTUI(root, t.TocarSolo))
@@ -359,6 +360,15 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 	}
 	pide := pedidoVisual(diseno, uis)
 	salida := filepath.Join(loop.RunsDir(root), "_visual")
+	// lo de una corrida anterior confunde a quien abre las capturas; el
+	// gasto se queda, es historia
+	for _, viejo := range []string{"final-1", "final-2", "pendiente.md"} {
+		os.RemoveAll(filepath.Join(salida, viejo))
+	}
+	gastar = func(e executor.Executor, tk loop.Tokens) {
+		gastarAntes(e, tk)
+		anotarGastoVisual(salida, tk)
+	}
 	out.Line(idioma.T("· revisión visual de la app integrada"))
 	ok, cambios, tk := rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-1"), pide)
 	gastar(rv.ex, tk)
@@ -459,4 +469,22 @@ func reabrirVisual(root, id, cambios string) (task.Task, error) {
 func conCriticaVisual(t task.Task, cambios string) task.Task {
 	t.Notas = strings.TrimSpace(t.Notas) + "\n\n" + marcaVisual + "Your work went green, but a review of screenshots of the whole integrated app (phone and desktop) asks for these visual changes. Make them in the files you own; keep every test passing:\n" + cambios
 	return t
+}
+
+// anotarGastoVisual suma una revisión a runs/_visual/gasto.jsonl, que
+// `loom usage` muestra como fila propia.
+func anotarGastoVisual(salida string, tk loop.Tokens) {
+	if tk == (loop.Tokens{}) {
+		return
+	}
+	b, _ := json.Marshal(tk)
+	if os.MkdirAll(salida, 0o755) != nil {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(salida, "gasto.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.Write(append(b, '\n'))
 }

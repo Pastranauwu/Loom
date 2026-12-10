@@ -176,6 +176,9 @@ func mostrarGastoPorTarea(root string) error {
 		for _, m := range modelos {
 			filas = append(filas, *por[m])
 		}
+		if g, ok := gastoVisual(filepath.Join(loop.RunsDir(root), d.Name(), "gasto.jsonl")); ok {
+			filas = append(filas, g)
+		}
 		// quien juzga cada intento verde: fase aparte, como el arquitecto
 		rev := gastoTarea{Tarea: d.Name() + "/rev", Modelo: "revisor"}
 		for _, a := range as {
@@ -294,4 +297,27 @@ func pctContexto(g gastoTarea) string {
 		return "-"
 	}
 	return fmt.Sprintf("%d%%", g.PicoContexto*100/executor.ContextWindow(g.Modelo))
+}
+
+// gastoVisual lee lo que dejó anotarGastoVisual, en una sola fila.
+func gastoVisual(path string) (gastoTarea, bool) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return gastoTarea{}, false
+	}
+	g := gastoTarea{Tarea: "_visual", Modelo: "revisor visual"}
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		var t loop.Tokens
+		if json.Unmarshal([]byte(l), &t) != nil {
+			continue
+		}
+		g.Intentos++
+		g.Turnos += t.Turnos
+		g.Entrada += t.Entrada
+		g.Salida += t.Salida
+		g.CacheLeida += t.CacheLeida
+		g.CacheEscrita += t.CacheEscrita
+		g.CostoUSD += t.CostoUSD
+	}
+	return g, g.Intentos > 0
 }

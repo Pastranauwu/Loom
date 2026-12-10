@@ -4,6 +4,9 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- **La revisión visual arranca con `_visual` limpio (`visualFinal`):** `final-1`, `final-2` y `pendiente.md` de una corrida anterior se mezclaban con las capturas nuevas y confundían a quien las abría. El gasto se queda.
+- **`loom usage` muestra la revisión visual como fila `_visual` (`anotarGastoVisual`, `gastoVisual`):** su costo se descontaba del presupuesto pero no aparecía en el reporte.
+
 ## v2.13.11 (9 dic 2026)
 
 - **La revisión visual ciega ya no reabre tareas:** capturas de terminal en blanco o iguales en cada ruta (`terminalCiega`) se avisan y aprueban; si el revisor no ve lo pedido responde `unverifiable` y pide ajustes de captura, no de código. Antes reabría la tarea de diseño y el agente cambiaba código a ciegas.

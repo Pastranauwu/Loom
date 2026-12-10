@@ -1,4 +1,4 @@
-package loop
+package task
 
 import "testing"
 
@@ -46,6 +46,8 @@ func TestSinPruebas(t *testing.T) {
 	}{
 		{"go paquete sin pruebas", "?   \tsandbox/numeros\t[no test files]\n", true},
 		{"go sin pruebas que correr", "testing: warning: no tests to run\nPASS\nok  \tsandbox/x\t0.001s\n", false},
+		{"go -run sin coincidencias", "ok  \tsandbox/x\t0.003s [no tests to run]\n", true},
+		{"go -run multipaquete, otro corrió", "ok  \tsandbox/a\t0.003s\nok  \tsandbox/b\t0.002s [no tests to run]\n", false},
 		{"go multipaquete, otros verdes", "ok  \tsandbox/cola\t0.004s\n?   \tsandbox/numeros\t[no test files]\nok  \tsandbox/texto\t0.003s\n", false},
 		{"go verde normal", "ok  \tsandbox/cola\t0.004s\n", false},
 		{"go rojo", "--- FAIL: TestX\nFAIL\tsandbox/cola\t0.01s\n", false},
