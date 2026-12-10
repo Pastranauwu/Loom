@@ -1,5 +1,11 @@
 package dna
 
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
 // ModularMonolith is the built-in archetype of modules under modules/<name>/
 // with layers and one public gate; internal/fronteras checks its boundaries.
 const ModularMonolith = "modular-monolith"
@@ -8,27 +14,47 @@ const ModularMonolith = "modular-monolith"
 // a new project that describes one does not get the modular monolith.
 var palabrasSinModulos = []string{"cli", "command-line", "librería", "library", "sdk", "paquete", "package"}
 
-// MonolitoPorDefecto decides whether a project gets modular-monolith on its
-// own: only a new project (esVacio, the same criterion the skeleton uses,
-// plan.Contexto.EsVacio) whose texts (feature, why and requirements of the
-// spec) name none of palabrasSinModulos. Like the docker opt-in, it is a
-// pure decision; saving it to the config is the caller's job.
-//
-// Idea: lowercase every text and look for each word as a whole word: the
-// characters around it must not be letters or digits (unicode), so "cli"
-// does not match "client" nor "package" match "packages"; a hyphen or
-// punctuation around it is a boundary.
-// Cases:
-//   - esVacio false, any text → false
-//   - esVacio true, "tienda en línea con pedidos y pagos" → true
-//   - esVacio true, "una CLI para convertir archivos" → false
-//   - esVacio true, "a command-line tool" → false
-//   - esVacio true, "un SDK de pagos" → false
-//   - esVacio true, "librería de fechas" → false
-//   - esVacio true, "portal de clientes" → true (cli inside a word)
-//   - esVacio true, "gestor de packages internos" → true
-//   - esVacio true, no texts → true
-//   - esVacio true, texts "app web", "expone un package de utilidades" → false (any text counts)
+// MonolitoPorDefecto dice si un repo nuevo cuyos textos no nombran ningún
+// CLI ni librería estrena modular-monolith; la palabra debe ir entera.
 func MonolitoPorDefecto(esVacio bool, textos ...string) bool {
-	panic("loom: sin implementar")
+	if !esVacio {
+		return false
+	}
+	for _, texto := range textos {
+		texto = strings.ToLower(texto)
+		for _, palabra := range palabrasSinModulos {
+			if contienePalabra(texto, palabra) {
+				return false
+			}
+		}
+	}
+	return true
 }
+
+func contienePalabra(texto, palabra string) bool {
+	for pos := 0; pos <= len(texto); {
+		j := strings.Index(texto[pos:], palabra)
+		if j < 0 {
+			return false
+		}
+		ini := pos + j
+		fin := ini + len(palabra)
+		antes := ini == 0
+		if !antes {
+			r, _ := utf8.DecodeLastRuneInString(texto[:ini])
+			antes = !letraODigito(r)
+		}
+		despues := fin == len(texto)
+		if !despues {
+			r, _ := utf8.DecodeRuneInString(texto[fin:])
+			despues = !letraODigito(r)
+		}
+		if antes && despues {
+			return true
+		}
+		pos = ini + 1
+	}
+	return false
+}
+
+func letraODigito(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
