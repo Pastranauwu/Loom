@@ -430,3 +430,19 @@ func TestFallaHoyComandoRoto(t *testing.T) {
 		t.Errorf("grep con -e que no encuentra es rojo válido, got %+v", c)
 	}
 }
+
+func TestFallaHoyNoRechazaSiNoCorreNingunaPrueba(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	ctx := context.Background()
+	vacio := `printf 'ok  \tx\t0.003s [no tests to run]\n'`
+	if c := checkFallaHoy(ctx, root, vacio, time.Minute, false); !c.OK {
+		t.Errorf("un filtro -run que no encuentra la prueba todavía no ejecutó nada: %+v", c)
+	}
+	corrio := `printf 'ok  \tx\t0.003s\n'`
+	if c := checkFallaHoy(ctx, root, corrio, time.Minute, false); c.OK {
+		t.Errorf("con pruebas que corrieron y pasan, la tarea no tiene sentido: %+v", c)
+	}
+}
