@@ -2,6 +2,13 @@
 
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
+## v2.14.1 (14 dic 2026)
+
+- **Examinador ciego multi-archivo e invariante de pruebas nombradas (`examiner.Rutas`, `pruebasInalcanzables`):** cuando `listo_cuando` nombra varios archivos de prueba, el examinador genera y sella un par visible/oculta por archivo (con un reintento por ruta y un solo commit `exam: suite visible`), la veda y `ampliarPruebasPropias` cubren todas las rutas, `loom task seal` acepta `--visible`/`--hidden` repetibles, `ship` corre todas las suites ocultas selladas, y si una prueba nombrada queda faltando y vedada el bucle corta con cero intentos antes de gastar el constructor. Se registra además la etapa `examen` en `_etapas` y su avance en modo plano.
+- **Esfuerzo adaptado por modelo en opencode y caché de suite base entre oleadas (`varianteOpenCode`, `mismosFallosQueLaBase`):** modelos sin variante `medium` (como DeepSeek, que solo declara `low/high/max`) bajan a `low` en vez de caer al razonamiento máximo por defecto; examinador ciego y revisor visual corren con `Effort: "low"`; y `suiteDeOla` cachea la corrida sobre el commit `base` para no repetirla en cada oleada.
+- **Relanzar tras editar el contrato manda el prompt entero (`inicioDeSesion`):** la corrida retomaba la sesión vieja con el mensaje corto, que no trae el contrato, y el agente seguía pagando intentos con el alcance anterior.
+- **La revisión visual ya no dice "conforme" sin haber juzgado (`veredictoVisual`):** sin capturas útiles, con el revisor caído o con respuesta ilegible avisa que la app queda sin revisión. Sigue sin frenar la entrega.
+
 ## v2.14.0 (10 dic 2026)
 
 - **Arquetipo `modular-monolith`:** módulos con frontera declarada, raíz de módulos configurable y activo por defecto en proyecto nuevo. Un chequeo puro de fronteras corre en el bucle (un reintento si se rompen, violaciones guardadas en el estado), como paso consultivo en `ship`, en el handoff y como acoplamiento en `loom map`.
