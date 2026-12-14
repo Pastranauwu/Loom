@@ -297,6 +297,8 @@ var comandos = map[string]string{
 	"uso inválido en %s: %w":                                                                         "invalid usage in %s: %w",
 	"usd = precio de lista informado por el CLI, no cargo de la suscripción · incluye implementación, arquitectura y examinador; otros roles pueden faltar": "usd = list price reported by the CLI, not a subscription charge · includes implementation, architecture and examiner; other roles may be missing",
 	"▸ %s  preparando examen ciego": "▸ %s  preparing blind exam",
-	"pares desbalanceados: %d --visible y %d --hidden · pasa un --hidden por cada --visible": "unbalanced pairs: %d --visible and %d --hidden · pass one --hidden per --visible",
-	"%s espera %d suite(s) (%s) y recibiste %d · pasa un par --visible/--hidden por archivo": "%s expects %d suite(s) (%s) and received %d · pass one --visible/--hidden pair per file",
+	"pares desbalanceados: %d --visible y %d --hidden · pasa un --hidden por cada --visible":                                                         "unbalanced pairs: %d --visible and %d --hidden · pass one --hidden per --visible",
+	"%s espera %d suite(s) (%s) y recibiste %d · pasa un par --visible/--hidden por archivo":                                                         "%s expects %d suite(s) (%s) and received %d · pass one --visible/--hidden pair per file",
+	"· reusando las capturas de la interfaz · la base no cambió":                                                                                     "· reusing the interface screenshots · the base did not change",
+	"· un solo cambio sobre lo ya hecho · si son pocas líneas, loom_patch lo aplica desde loom ide sin arquitecto ni agentes (ctrl+c para cancelar)": "· a single change on top of what exists · if it is a few lines, loom_patch applies it from loom ide with no architect or agents (ctrl+c to cancel)",
 }

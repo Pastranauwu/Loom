@@ -177,7 +177,9 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	// cómo se ve hoy, si ya se sabe levantar: el arquitecto planea un
 	// cambio visual contra la pantalla, no contra el código
 	desde = time.Now()
-	antes, sinSesion := capturas.SinRepetir(tomarCapturas(ctx, r.Path, cfg.Pantallas, r.Puerto, filepath.Join(loop.RunsDir(root), id, "antes")))
+	antes, sinSesion := capturas.SinRepetir(capturasDeBase(root, r.Path, r.Commit, cfg.Pantallas, func(dir string) []string {
+		return tomarCapturas(ctx, r.Path, cfg.Pantallas, r.Puerto, dir)
+	}))
 	etapa("capturas", desde)
 	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Modular: slices.Contains(cfg.DNA, dnaarq.ModularMonolith), RaizModulos: cfg.RaizDeModulos(), Capturas: antes, SinSesion: sinSesion}
 	// la respuesta guardada se busca por el pedido sin el estado de la
@@ -235,7 +237,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 		}
 		sesion, inicio = s, i
 	}
-	var problemas []string
+	var problemas, previos []string
 	// correcciones cuenta las del modelo actual: al subir al planificador
 	// arranca de cero, con lo que el modelo medio dejó en el cuarto
 	correcciones := 0
@@ -383,6 +385,10 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 			if p := esqueleto.Demasiadas(res); p != "" && vuelta == 0 && guardada == "" {
 				problemas = append(problemas, p)
 			}
+			deps := dependenciasDelPlan(root, res.Tareas)
+			if cadena, si := spec.EnFila(deps); si && vuelta == 0 && guardada == "" {
+				problemas = append(problemas, fmt.Sprintf("the blueprint is a chain: %d of its %d tasks wait for one another, so agents cannot work at the same time. Split so tasks touch disjoint files and receive their collaborators by parameter, or merge consecutive tasks that share files. If the order is truly needed, keep it and answer again", cadena, len(deps)))
+			}
 			if c := cicloDelPlan(root, res.Tareas); c != nil {
 				problemas = append(problemas, "dependencia circular en depende_de: "+strings.Join(c, " → ")+" · quita una de esas dependencias")
 			}
@@ -403,7 +409,11 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 		if len(problemas) == 0 {
 			break
 		}
-		if correcciones == correccionesEsqueleto {
+		// lo mismo, palabra por palabra, dos veces: otra ronda del mismo
+		// modelo cuesta minutos y no lo mueve
+		atascado := slices.Equal(problemas, previos)
+		previos = problemas
+		if correcciones == correccionesEsqueleto || atascado {
 			if respaldo == "" {
 				return fmt.Errorf(idioma.T("el esqueleto no pasó la verificación · %s · lo escrito sigue en %s"), strings.Join(problemas, " · "), r.Path)
 			}
@@ -411,6 +421,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 			modelo, respaldo, correcciones = respaldo, "", 0
 			ex = ejecutorPara(ex, modelo)
 			sesion = "" // otro modelo: conversación nueva sobre lo ya escrito
+			previos = nil
 		}
 		correcciones++
 		for _, p := range problemas {
@@ -679,12 +690,65 @@ func tomarCapturas(ctx context.Context, dir string, p capturas.Pantallas, puerto
 	return fotos
 }
 
-// cicloDelPlan traduce las dependencias del plan a los ids que van a
-// tener sus tareas y busca un ciclo, sin tocar el plan.
+// capturasDeBase devuelve las capturas de la interfaz en el commit de partida
+// y las reusa mientras no cambien ni el código ni cómo se levanta: cada toma
+// arranca la app entera. El directorio es uno solo y fijo porque sus rutas van
+// en el prompt con que se busca la respuesta ya pagada.
+// ponytail: los datos y el entorno fuera del árbol no cuentan en la clave;
+// borrar .loom/runs/_base obliga a repetirlas.
+func capturasDeBase(root, cuarto, commit string, p capturas.Pantallas, tomar func(dir string) []string) []string {
+	if p.Vacia() {
+		return nil
+	}
+	dir := filepath.Join(loop.RunsDir(root), "_base")
+	indice := filepath.Join(dir, "clave")
+	clave := ""
+	if arbol, err := gitEn(cuarto, "rev-parse", commit+"^{tree}"); err == nil && commit != "" {
+		cfg, _ := json.Marshal(p)
+		clave = fmt.Sprintf("%x", sha256.Sum256([]byte(arbol+string(cfg))))
+	}
+	if b, err := os.ReadFile(indice); err == nil && clave != "" {
+		l := strings.Split(string(b), "\n")
+		falta := slices.ContainsFunc(l[1:], func(f string) bool { _, err := os.Stat(f); return err != nil })
+		if l[0] == clave && len(l) > 1 && !falta {
+			out.Line(idioma.T("· reusando las capturas de la interfaz · la base no cambió"))
+			return l[1:]
+		}
+	}
+	_ = os.RemoveAll(dir)
+	// un cuarto retomado ya trae cambios del arquitecto: sus fotos no son las
+	// de la base y no se guardan como si lo fueran
+	cabeza, errCabeza := gitEn(cuarto, "rev-parse", "HEAD")
+	sucio, errSucio := gitEn(cuarto, "status", "--porcelain")
+	limpio := errCabeza == nil && errSucio == nil && strings.TrimSpace(cabeza) == commit && strings.TrimSpace(sucio) == ""
+	fotos := tomar(dir)
+	if clave != "" && limpio && len(fotos) > 0 {
+		_ = os.WriteFile(indice, []byte(clave+"\n"+strings.Join(fotos, "\n")), 0o644)
+	}
+	return fotos
+}
+
+// dependenciasDelPlan traduce las dependencias del plan a los ids que van a
+// tener sus tareas, sin tocar el plan.
+func dependenciasDelPlan(root string, bs []plan.Borrador) map[string][]string {
+	copia, ids := planConIDs(root, bs)
+	deps := map[string][]string{}
+	for i, b := range copia {
+		deps[ids[i]] = b.DependeDe
+	}
+	return deps
+}
+
+// cicloDelPlan busca un ciclo en las dependencias del plan, sin tocarlo.
 func cicloDelPlan(root string, bs []plan.Borrador) []string {
+	copia, ids := planConIDs(root, bs)
+	return ciclo(copia, ids)
+}
+
+func planConIDs(root string, bs []plan.Borrador) ([]plan.Borrador, []string) {
 	ids, err := idsCorrelativos(config.TasksDir(root), len(bs)+1)
 	if err != nil || len(ids) < 2 {
-		return nil
+		return nil, nil
 	}
 	copia := make([]plan.Borrador, len(bs))
 	for i, b := range bs {
@@ -692,7 +756,7 @@ func cicloDelPlan(root string, bs []plan.Borrador) []string {
 		copia[i].DependeDe = append([]string(nil), b.DependeDe...)
 	}
 	traducirDependencias(copia, ids[1:], idsPrevios(config.TasksDir(root)))
-	return ciclo(copia, ids[1:])
+	return copia, ids[1:]
 }
 
 func tocaUI(bs []plan.Borrador) bool {

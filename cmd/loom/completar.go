@@ -155,6 +155,9 @@ func planearRequirements(root string, s *spec.Spec) error {
 			fmt.Fprintf(&pedido, "No tocar: %s\n", strings.Join(s.Constraints.NoTocar, ", "))
 		}
 	}
+	if len(s.Previos) > 0 && len(d.nuevos)+len(d.cambiados) == 1 && len(d.retirados) == 0 {
+		out.Line(idioma.T("· un solo cambio sobre lo ya hecho · si son pocas líneas, loom_patch lo aplica desde loom ide sin arquitecto ni agentes (ctrl+c para cancelar)"))
+	}
 	return planearEsqueleto(root, s, pedido.String(), len(d.nuevos)+len(d.cambiados))
 }
 

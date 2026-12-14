@@ -10,3 +10,4 @@
 - **Varios specs vivos (`FindAll`):** el de la raíz y `specs/*.yml`; cada uno es un feature con su entrada en `state.json`. `FusionarAceptacion` junta su aceptación en `feature.json`; `archive` solo archiva `Find` y quita su entrada (`QuitarEstado`).
 - **`architecture` y `delivery` están reservados:** el parser los acepta y los ignora.
 - **`AceptacionSinPrueba` avisa de la aceptación que nombra una prueba que no está en el repo ni en el `tocar_solo` de ninguna tarea:** archivo o id con puntos de Python; si existe con otro prefijo lo dice. Advertencia, no error (un proyecto puede mover su `sys.path`). Vive fuera de `ValidatePlan` porque necesita el repo. La usan `apply` y el paso `aceptación` de la entrega.
+- **`serial_plan` avisa del plan que es casi una cadena (`EnFila`):** 4 tareas o más y menos de 1,3 tareas por eslabón de la cadena más larga. Advertencia, no error: hay cambios que de verdad van en orden.

@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -636,5 +637,38 @@ func TestIDsDeRequerimientos(t *testing.T) {
 	}
 	if ids[0] != IDRequerimiento("fondo  con degradado ") || ids[0][:2] != "R-" {
 		t.Fatalf("el id del texto no es estable: %q", ids[0])
+	}
+}
+
+func TestValidatePlanAvisaDelPlanEnFila(t *testing.T) {
+	plan := func(deps ...string) []task.Task {
+		var ts []task.Task
+		for i, d := range deps {
+			x := task.Task{ID: fmt.Sprintf("T-%03d", i+1)}
+			if d != "" {
+				x.DependeDe = strings.Split(d, ",")
+			}
+			ts = append(ts, x)
+		}
+		return ts
+	}
+	for _, c := range []struct {
+		nombre string
+		ts     []task.Task
+		quiere bool
+	}{
+		{"cadena de cuatro", plan("", "T-001", "T-002", "T-003"), true},
+		{"dos a la vez y cierre", plan("", "T-001", "T-001", "T-002,T-003"), false},
+		{"tres en fila son normales", plan("", "T-001", "T-002"), false},
+		{"ciclo no cuelga", plan("T-004", "T-001", "T-002", "T-003"), true},
+		{"dependencias de antes no cuentan", plan("T-900", "T-900", "T-900", "T-900"), false},
+	} {
+		hay := false
+		for _, i := range ValidatePlan(Spec{}, c.ts) {
+			hay = hay || i.Code == "serial_plan"
+		}
+		if hay != c.quiere {
+			t.Errorf("%s: serial_plan = %v, quiero %v", c.nombre, hay, c.quiere)
+		}
 	}
 }

@@ -24,6 +24,7 @@ type agenteFalso struct {
 	tokens Tokens
 	veces  int
 	sesion string
+	texto  string
 	hacer  func(veces int, req Request) (string, int, error)
 }
 
@@ -32,10 +33,10 @@ func (a *agenteFalso) Name() string { return a.nombre }
 func (a *agenteFalso) Run(_ context.Context, req Request) (Result, error) {
 	a.veces++
 	if a.hacer == nil {
-		return Result{Tokens: a.tokens, Sesion: a.sesion}, nil
+		return Result{Tokens: a.tokens, Sesion: a.sesion, Text: a.texto}, nil
 	}
 	stdout, code, err := a.hacer(a.veces, req)
-	return Result{Stdout: stdout, ExitCode: code, Tokens: a.tokens, Sesion: a.sesion}, err
+	return Result{Stdout: stdout, ExitCode: code, Tokens: a.tokens, Sesion: a.sesion, Text: a.texto}, err
 }
 
 func tareaDePrueba() task.Task {
@@ -518,6 +519,54 @@ func TestRunContinuaConCambiosAunqueFalloSeaIgual(t *testing.T) {
 	out, err := Run(context.Background(), optsDePrueba(t, root, ag, tareaDePrueba()))
 	if err != nil || !out.Verde || ag.veces != 3 {
 		t.Fatalf("%+v, error=%v, llamadas=%d", out, err, ag.veces)
+	}
+}
+
+// cambiar código sin mover el fallo no es avanzar; el tiempo de la corrida
+// no cuenta como diferencia y lo que dijo el agente llega al humano.
+func TestRunCortaElMismoFalloAunqueCambieElCodigo(t *testing.T) {
+	root := repoConCommit(t)
+	escribir(t, root, "test/a.test.js", "x\n")
+	gitCmd(t, root, "add", ".")
+	gitCmd(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "prueba")
+	ag := &agenteFalso{nombre: "falso", texto: "la prueba espera 3\ny el contrato dice 2", hacer: func(n int, req Request) (string, int, error) {
+		escribir(t, req.RoomPath, "src/n.txt", strings.Repeat("x\n", n))
+		return "", 0, nil
+	}}
+	tk := tareaDePrueba()
+	tk.ListoCuando = `echo "expected 3, got 2 ($(wc -l < src/n.txt) ms)"; exit 1 # test/a.test.js`
+	tk.LimiteIntentos = 5
+	out, err := Run(context.Background(), optsDePrueba(t, root, ag, tk))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ag.veces != 2 || out.NoEscalar || !strings.Contains(out.Pregunta, "la prueba espera 3 y el contrato dice 2") || !strings.Contains(out.Pregunta, "test/a.test.js") {
+		t.Fatalf("%+v, llamadas=%d", out, ag.veces)
+	}
+	// otro número en el fallo sí es avance: sigue hasta agotar
+	ag.veces, tk.LimiteIntentos = 0, 3
+	tk.ID, tk.ListoCuando = "T-002", `echo "expected 9, got $(wc -l < src/n.txt)"; exit 1`
+	if _, err := Run(context.Background(), optsDePrueba(t, root, ag, tk)); err != nil || ag.veces != 3 {
+		t.Fatalf("error=%v, llamadas=%d", err, ag.veces)
+	}
+}
+
+// relanzar sin editar nada y volver al mismo rojo sin tocar un archivo
+// corta en el primer intento; con otro modelo no hay con qué comparar.
+func TestRunRelanzadaSinCambiosCortaEnElPrimero(t *testing.T) {
+	root := repoConCommit(t)
+	ag := &agenteFalso{nombre: "falso"}
+	tk := tareaDePrueba()
+	tk.ListoCuando = "echo contrato-incompatible; exit 1"
+	opts := optsDePrueba(t, root, ag, tk)
+	for i, c := range []struct {
+		modelo string
+		veces  int
+	}{{"falso-1", 2}, {"falso-1", 1}, {"falso-2", 2}} {
+		ag.veces, opts.Model = 0, c.modelo
+		if _, err := Run(context.Background(), opts); err != nil || ag.veces != c.veces {
+			t.Fatalf("corrida %d: error=%v, llamadas=%d, quería %d", i, err, ag.veces, c.veces)
+		}
 	}
 }
 

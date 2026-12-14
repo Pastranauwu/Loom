@@ -200,7 +200,8 @@ ponerlo en `0` para quitarlo. Los límites de tokens e intentos siguen vigentes.
 
 Si un intento repite exactamente el fallo anterior sin dejar cambios en el
 código, el bucle termina antes de gastar los intentos restantes y registra
-`sin progreso`. La recuperación recursiva puede entonces escalar de modelo;
+`sin progreso`. Dos intentos seguidos con el mismo fallo también lo terminan,
+aunque el código haya cambiado. La recuperación recursiva puede entonces escalar de modelo;
 en tareas normales el diagnóstico queda disponible para corregir el contrato.
 
 ## Progressive disclosure

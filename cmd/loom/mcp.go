@@ -412,7 +412,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return tailLog(dir, str(a, "name"), n, on(a, "full"))
 			}},
-		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear.",
+		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. The architect takes minutes: for a change of a few lines use loom_patch instead. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear.",
 			map[string]string{"file": "string:spec path (defaults to loom.spec.yml)"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"apply"}
@@ -421,7 +421,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
-		heavy("loom_up", "Plan AND run in one step, with no chance to set task permissions in between: prefer loom_apply then loom_run. Give a request, or omit it to apply loom.spec.yml.",
+		heavy("loom_up", "Plan AND run in one step, with no chance to set task permissions in between: prefer loom_apply then loom_run, and loom_patch for a change of a few lines. Give a request, or omit it to apply loom.spec.yml.",
 			map[string]string{"request": "string:natural-language request", "agents": "number:parallel workers", "ship": "boolean:open one PR when done"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"up"}

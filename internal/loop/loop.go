@@ -317,7 +317,8 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	// llamada, pero el número que se registra sigue la cuenta de la tarea
 	// para que un intento nuevo no pise el intento-N.log de otro
 	previos, _ := ReadAttempts(o.Root, o.Task.ID)
-	anclaPrevia := "" // archivo:línea del último rechazo del revisor
+	anclaPrevia := ""  // archivo:línea del último rechazo del revisor
+	huellaPrevia := "" // salida del rojo anterior de esta corrida, sin tiempos
 
 	// tope por tarea, no por llamada: escalar, retomar y --reintentar
 	// vuelven a llamar a Run, y un límite de 3 terminó en 15 intentos.
@@ -343,6 +344,8 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	} else if tope-usados < limite {
 		limite = tope - usados
 	}
+
+	falloPrevio := falloAnterior(previos, contratoEditado(o.Root, o.Task.ID), arbolBase, o.Model)
 
 	// el latido es el único estado en vivo: attempts.jsonl no se escribe
 	// hasta que el intento termina, y un intento puede durar veinte
@@ -620,9 +623,16 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		var salida string
 		var code *int
 		rojoFronteras := false
+		repite := false
+		huella := "" // solo lo que dijo el comando: los rojos que pone loom no se comparan
 		if detener == nil {
 			inicioPrueba := time.Now()
 			salida, code = runPrueba(ctx, o.Room.Path, o.Task.ListoCuando, o.PruebaTimeout, o.Env, o.Task.Red)
+			if code != nil && *code != 0 && agentErr == nil {
+				huella = sinTiempos(ultimasLineas(sinMarcos(salida), 8, 800))
+			}
+			repite = huella != "" && huella == huellaPrevia
+			huellaPrevia = huella
 			// verde sin la prueba de la tarea: el runner ignoró el archivo
 			// que listo_cuando nombra y todavía no existe, y corrió solo las
 			// pruebas viejas. El comportamiento nuevo no lo juzgó nadie.
@@ -891,15 +901,26 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		// un intento que no dejó nada dentro del alcance deja el código
 		// igual que el anterior: repetir da el mismo rojo. No se compara
 		// la salida, que cambia por tiempos (vitest) aunque nada cambie.
-		if intento > 1 && len(archivos) == 0 && !rojoFronteras {
-			motivo := "sin progreso: el intento no dejó cambios dentro del alcance · revisa el contrato"
+		// Al relanzar sin editar nada, el primer intento ya cuenta como
+		// repetido si vuelve al rojo con que terminó la corrida anterior.
+		relanzado := falloPrevio != "" && sinTiempos(a.Fallo) == falloPrevio
+		if (intento > 1 || relanzado) && len(archivos) == 0 && !rojoFronteras {
+			motivo := idioma.T("sin progreso: el intento no dejó cambios dentro del alcance · revisa el contrato")
 			if len(revertidos) > 0 {
 				motivo = fmt.Sprintf(idioma.T("sin progreso: el agente solo tocó archivos fuera de tocar_solo (%s) y se revirtieron · agrégalos a tocar_solo si la tarea los necesita"), strings.Join(revertidos, ", "))
 				if parcheRel != "" {
 					motivo += fmt.Sprintf(idioma.T(" · si arregla algo que ya estaba roto en la base, su cambio quedó en %s: aplícalo en la base con git apply, haz commit y reintenta"), parcheRel)
 				}
 			}
+			motivo += pistaPrueba(o) + dichoPorElAgente(res.Text)
 			return Outcome{Intentos: intento, UltimoError: resumenFallo(o.Task.ListoCuando, code, salida), Pregunta: motivo, NoEscalar: len(revertidos) > 0 || PruebaNoCorrio(o.Task.ListoCuando, code, salida)}, nil
+		}
+		// cambió código y la prueba dijo exactamente lo mismo: otro intento
+		// con este modelo repite. Puede subir de escalón: trabajo sí hubo.
+		if repite {
+			motivo := fmt.Sprintf(idioma.T("dos intentos seguidos con el mismo fallo aunque cambió el código · %s"), a.Fallo)
+			motivo += pistaPrueba(o) + dichoPorElAgente(res.Text)
+			return Outcome{Intentos: intento, UltimoError: resumenFallo(o.Task.ListoCuando, code, salida), Pregunta: motivo, NoEscalar: PruebaNoCorrio(o.Task.ListoCuando, code, salida)}, nil
 		}
 		prevErr = resumenFallo(o.Task.ListoCuando, code, salida)
 		noCorrio = PruebaNoCorrio(o.Task.ListoCuando, code, salida)
@@ -938,6 +959,54 @@ func intentosPagados(as []Attempt, desde time.Time, arbolBase string) int {
 		n++
 	}
 	return n
+}
+
+// tiempoRE es lo que cambia entre dos corridas iguales: duraciones, horas
+// y direcciones. Los demás números se quedan: "got 2" donde antes decía
+// "got 1" es avance.
+var tiempoRE = regexp.MustCompile(`duration_ms:? *[\d.]+|\b\d{1,2}:\d{2}:\d{2}\b|\b\d+(\.\d+)? ?(ms|s|seconds?)\b|0x[0-9a-fA-F]+`)
+
+// sinTiempos deja un fallo comparable con el de otra corrida.
+func sinTiempos(s string) string {
+	return strings.TrimSpace(tiempoRE.ReplaceAllString(s, "~"))
+}
+
+// falloAnterior es el rojo con que terminó la última corrida de la tarea,
+// si nada cambió desde entonces: mismo modelo, misma base y el contrato sin
+// editar. "" si no hay con qué comparar.
+func falloAnterior(previos []Attempt, editado time.Time, arbolBase, modelo string) string {
+	if len(previos) == 0 {
+		return ""
+	}
+	u := previos[len(previos)-1]
+	if u.Inicio.Before(editado) || u.Modelo != modelo || u.Base == "" || u.Base != arbolBase {
+		return ""
+	}
+	return sinTiempos(u.Fallo)
+}
+
+// pistaPrueba nombra la prueba sellada que corre listo_cuando: si
+// contradice el contrato, el agente no puede arreglarla y repetir no sirve.
+func pistaPrueba(o Options) string {
+	for _, f := range task.ArchivosDePrueba(o.Task.ListoCuando) {
+		if esPrueba(f, o.PatronesPrueba) {
+			return fmt.Sprintf(idioma.T(" · el agente no puede tocar %s: compárala con el contrato antes de reintentar"), f)
+		}
+	}
+	return ""
+}
+
+// dichoPorElAgente es el final de su respuesta, en una línea: cuando no
+// avanza suele decir por qué, y quedaba solo en el log.
+func dichoPorElAgente(texto string) string {
+	t := strings.Join(strings.Fields(texto), " ")
+	if t == "" {
+		return ""
+	}
+	if r := []rune(t); len(r) > 400 {
+		t = "…" + string(r[len(r)-400:])
+	}
+	return idioma.T(" · el agente dijo: ") + t
 }
 
 // contratoEditado es la última modificación del contrato de la tarea;

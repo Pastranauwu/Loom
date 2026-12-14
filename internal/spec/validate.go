@@ -157,7 +157,45 @@ func ValidatePlan(s Spec, tasks []task.Task, previas ...task.Task) []Issue {
 	if len(tasks) > 1 && len(s.Acceptance) == 0 {
 		out = append(out, Issue{"warning", "integration_test", "el feature tiene varias tareas y no declara aceptación global"})
 	}
+	deps := map[string][]string{}
+	for _, t := range tasks {
+		deps[t.ID] = t.DependeDe
+	}
+	if cadena, si := EnFila(deps); si {
+		out = append(out, Issue{"warning", "serial_plan", fmt.Sprintf(idioma.T("el plan sale casi en fila: %d de %d tareas esperan una detrás de otra · más agentes no lo aceleran · quita depende_de donde no haga falta"), cadena, len(tasks))})
+	}
 	return dedupeIssues(out)
+}
+
+// EnFila dice cuántas tareas tiene la cadena más larga de dependencias y si
+// el plan casi no gana con trabajar en paralelo: menos de 1,3 tareas a la vez
+// en promedio. Con menos de cuatro tareas no opina: esqueleto, relleno e
+// integración son una fila por construcción.
+func EnFila(deps map[string][]string) (cadena int, si bool) {
+	largo := map[string]int{}
+	var medir func(id string) int
+	medir = func(id string) int {
+		if n, ok := largo[id]; ok {
+			return n
+		}
+		largo[id] = 1 // corta un ciclo, que se reporta aparte
+		max := 0
+		for _, d := range deps[id] {
+			if _, ok := deps[d]; ok {
+				if n := medir(d); n > max {
+					max = n
+				}
+			}
+		}
+		largo[id] = max + 1
+		return max + 1
+	}
+	for id := range deps {
+		if n := medir(id); n > cadena {
+			cadena = n
+		}
+	}
+	return cadena, len(deps) >= 4 && 10*len(deps) < 13*cadena
 }
 
 func globsOverlap(a, b string) bool {

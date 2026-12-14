@@ -2,6 +2,15 @@
 
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
+## Sin publicar
+
+- **El mismo fallo dos veces corta la tarea (`loop.Run`, `sinTiempos`):** dos intentos seguidos con la misma salida roja terminan ahí aunque el código haya cambiado, sin contar duraciones ni horas. El motivo nombra la prueba que el agente no puede tocar y lo último que dijo.
+- **Relanzar sin cambiar nada corta en el primer intento (`falloAnterior`):** con el mismo modelo, la misma base y el contrato sin editar, un intento que no deja cambios y vuelve al mismo rojo ya no abre otro.
+- **El arquitecto no repite los mismos problemas (`planearEsqueleto`):** si una corrección devuelve la misma lista, sube al modelo de respaldo o termina.
+- **Las capturas de la base se reusan (`capturasDeBase`):** replanear o retomar sobre el mismo commit y las mismas pantallas no vuelve a tomarlas.
+- **Aviso de plan en fila (`serial_plan`, `spec.EnFila`):** un plan que es casi una cadena no aprovecha varios agentes. Se avisa, y el arquitecto recibe el plano una vez para separar lo que no depende entre sí.
+- **Sugerencia de `loom_patch` (`planearRequirements`, MCP):** un solo requerimiento nuevo o cambiado avisa que un cambio de pocas líneas puede ir directo, sin arquitecto ni agentes.
+
 ## v2.14.1 (14 dic 2026)
 
 - **Examinador ciego multi-archivo e invariante de pruebas nombradas (`examiner.Rutas`, `pruebasInalcanzables`):** cuando `listo_cuando` nombra varios archivos de prueba, el examinador genera y sella un par visible/oculta por archivo (con un reintento por ruta y un solo commit `exam: suite visible`), la veda y `ampliarPruebasPropias` cubren todas las rutas, `loom task seal` acepta `--visible`/`--hidden` repetibles, `ship` corre todas las suites ocultas selladas, y si una prueba nombrada queda faltando y vedada el bucle corta con cero intentos antes de gastar el constructor. Se registra además la etapa `examen` en `_etapas` y su avance en modo plano.

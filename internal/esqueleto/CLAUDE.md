@@ -12,3 +12,4 @@
 - **Un archivo en una carpeta `migrations` no es stub (`EsCodigo`):** una migración que lanza la marca tumba la base de pruebas de todas las tareas. Va como archivo existente, con `Casos:` en `como`.
 - **Un `only_touch` en zona vedada es problema del plano (`Verificacion.Zonas`, `gate.AlcanceProhibido`):** `sanearAlcance` lo quita al repartir y el stub quedaría sin dueño. El prompt lista las zonas (`Pedido.Zonas`).
 - **Más de `TopeTareas` (8) tareas se devuelve una sola vez (`Demasiadas`, en la vuelta 0 de `planearEsqueleto` y sin respuesta guardada):** si el arquitecto mantiene su reparto, se acepta; no es un tope duro. Sin verificar con agentes reales.
+- **Un plano en fila se devuelve una sola vez (`spec.EnFila`, en la vuelta 0 de `planearEsqueleto` y sin respuesta guardada):** las tareas encadenadas corren de una en una por más agentes que haya. Si el arquitecto lo mantiene, se acepta. Sin verificar con agentes reales.

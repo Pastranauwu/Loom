@@ -180,7 +180,7 @@ The planner's raw answer is saved in `.loom/plan-crudo.json`. If the run fails a
 
 New tasks have `max_lines: 0` (no cap). The model cannot impose a limit or change one you declared in the spec or contract. Existing contracts with a positive value keep that limit; you can set it to `0` to remove it. Token and attempt limits still apply.
 
-If an attempt repeats exactly the previous failure without leaving code changes, the loop ends before spending the remaining attempts and records `no progress`. Recursive recovery can then escalate the model; for normal tasks the diagnosis is available to fix the contract.
+If an attempt repeats exactly the previous failure without leaving code changes, the loop ends before spending the remaining attempts and records `no progress`. Two consecutive attempts with the same failure also end it, even if the code changed. Recursive recovery can then escalate the model; for normal tasks the diagnosis is available to fix the contract.
 
 ## Progressive disclosure
 
