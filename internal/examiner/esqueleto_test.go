@@ -97,7 +97,7 @@ export function doble(n) {
 		t.Fatal(err)
 	}
 	s, err := sealed.Read(root, tk.ID)
-	if err != nil || s.Archivo != "tests/loom_hidden.test.js" {
+	if err != nil || s.Archivo != "tests/loom_hidden_doble.test.js" {
 		t.Fatalf("suite oculta=%+v err=%v", s, err)
 	}
 }
@@ -273,7 +273,7 @@ func TestExaminadorEsqueletoPythonEnMonorepo(t *testing.T) {
 	if err != nil || !strings.Contains(string(visible), "def test_suma") || strings.Contains(string(visible), "package ") {
 		t.Fatalf("la visible debe ser pytest: %q err=%v", visible, err)
 	}
-	if s, err := sealed.Read(root, tk.ID); err != nil || s.Archivo != "backend/tests/test_loom_hidden.py" {
+	if s, err := sealed.Read(root, tk.ID); err != nil || s.Archivo != "backend/tests/test_loom_hidden_suma.py" {
 		t.Fatalf("suite oculta=%+v err=%v", s, err)
 	}
 }

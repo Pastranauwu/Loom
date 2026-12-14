@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ const (
 	VisibleFileName = "loom_visible_test.go"
 	HiddenFileName  = "loom_hidden_test.go"
 	DefaultTimeout  = 3 * time.Minute
+	maxIntentosRuta = 2
 )
 
 // Options configures one examiner run.
@@ -36,6 +38,7 @@ type Options struct {
 	Task    task.Task
 	Root    string
 	Model   string
+	Effort  string
 	Timeout time.Duration
 	OnUsage func(loop.Tokens)
 
@@ -77,24 +80,18 @@ func Run(ctx context.Context, roomPath string, o Options) (bool, error) {
 	if len(o.Task.Expone) == 0 && !o.Task.ExamenEsqueleto {
 		return false, nil
 	}
-	// un stack sin examinador (rust, node) no se examina: emitir un
-	// archivo de otro lenguaje solo rompería la compilación del cuarto.
+	// un stack sin examinador no se examina: emitir un archivo de otro
+	// lenguaje solo rompería la compilación del cuarto.
 	lenguaje := lenguajeDeTarea(o.Lenguaje, o.Task)
 	if lenguaje == "" {
 		return false, nil
 	}
-	// TS/JS sin esqueleto: la visible es el archivo que listo_cuando nombra
-	// y la oculta vive a su lado. Sin archivo de prueba nombrado no hay
-	// dónde poner la suite.
+	// TS/JS sin esqueleto: las visibles son los archivos que listo_cuando
+	// nombra y cada oculta vive al lado de la suya. Sin archivo nombrado no
+	// hay dónde poner la suite.
 	node := (lenguaje == "typescript" || lenguaje == "javascript") && !o.Task.ExamenEsqueleto
-	if node {
-		v, _ := RutasNode(o.Task)
-		if v == "" {
-			return false, nil
-		}
-		if _, err := os.Stat(filepath.Join(roomPath, v)); err == nil {
-			return visibleDelExaminador(roomPath, v), nil
-		}
+	if node && len(RutasNombradas(o.Task, lenguaje)) == 0 {
+		return false, nil
 	}
 	var contrato string
 	if o.Task.ExamenEsqueleto {
@@ -110,94 +107,62 @@ func Run(ctx context.Context, roomPath string, o Options) (bool, error) {
 		if v == "" || filepath.IsAbs(v) || strings.HasPrefix(filepath.Clean(v), "..") {
 			return false, fmt.Errorf(idioma.T("ruta de prueba visible inválida: %q"), v)
 		}
-		// al retomar o escalar la prueba ya está: no se paga otro examen
-		// para descartarlo. Si la escribió el examinador sigue vedada; si
-		// la escribió el implementador (el examen no se pudo preparar),
-		// sigue siendo suya.
-		if _, err := os.Stat(filepath.Join(roomPath, v)); err == nil {
-			return visibleDelExaminador(roomPath, v), nil
-		}
 	}
 	if o.Timeout <= 0 {
 		o.Timeout = DefaultTimeout
 	}
+	effort := o.Effort
+	if effort == "" {
+		effort = "low"
+	}
 
-	dir, pkg := inferDirPkg(o.Task.TocarSolo, roomPath)
+	rutas := Rutas(o.Task, lenguaje)
 
-	// Todo lo que puede invalidar el examen se resuelve ANTES de invocar
-	// al modelo: descubrirlo después es pagar una llamada entera para
-	// tirarla a la basura.
-	var importPath string
-	if lenguaje == "go" {
-		// El paquete real manda sobre el nombre del directorio. Adivinarlo
-		// rompía en el caso más común de Go: `cmd/algo` declara `package
-		// main`, no `package algo`, y la suite terminaba con dos paquetes
-		// en el mismo directorio — un error que el implementador no puede
-		// arreglar, porque las rutas de prueba le están vedadas.
-		real := paqueteReal(dir)
-		switch real {
-		case "":
-			// todavía no hay código ahí (tarea de paquete nuevo, el caso
-			// más común al arrancar). Renunciar al examen dejaba a esas
-			// tareas sin suite: el implementador escribe sus propias
-			// pruebas, la reversión de alcance se las quita y
-			// `go test ./pkg/...` pasa sin ejecutar nada. El nombre sale
-			// del contrato —`expone: ["numeros.Media(...)"]` ya lo
-			// declara—, así que el implementador que sigue el contrato
-			// coincide con la suite.
-			if n := paqueteDeExpone(o.Task.Expone); n != "" {
-				pkg = n
+	type rutaPendiente struct {
+		ruta       Ruta
+		pkg        string
+		importPath string
+	}
+	var pendientes []rutaPendiente
+	yaDelExaminador := 0
+	for _, r := range rutas {
+		if r.Visible == "" || filepath.IsAbs(r.Visible) || strings.HasPrefix(filepath.Clean(r.Visible), "..") {
+			return false, fmt.Errorf(idioma.T("ruta de prueba visible inválida: %q"), r.Visible)
+		}
+		if !o.Task.ExamenEsqueleto && slices.Contains(o.Task.TocarSolo, r.Visible) {
+			continue
+		}
+		// al retomar o escalar, o si la prueba ya venía en la base: no se
+		// vuelve a pagar ni se pisa una prueba ajena.
+		if _, err := os.Stat(filepath.Join(roomPath, filepath.FromSlash(r.Visible))); err == nil {
+			if visibleDelExaminador(roomPath, r.Visible) {
+				yaDelExaminador++
 			}
-		case "main":
-			// Go no deja importar un paquete main: no hay examen de caja
-			// negra posible sobre un binario desde otro paquete
-			return false, nil
+			continue
+		}
+		// Todo lo que puede invalidar el examen de una ruta se resuelve
+		// ANTES de invocar al modelo: descubrirlo después es pagar una
+		// llamada entera para tirarla a la basura.
+		var pkg, importPath string
+		switch lenguaje {
+		case "go":
+			pkg, importPath = paqueteGoDeRuta(roomPath, r.Visible, o.Task, len(rutas) == 1)
+			if pkg == "" || importPath == "" {
+				continue
+			}
+		case "rust":
+			if _, pkg = crateExaminableDeRuta(roomPath, r.Visible, o.Task.TocarSolo); pkg == "" {
+				continue
+			}
 		default:
-			// el paquete que ya vive en el directorio manda sobre
-			// cualquier inferencia
-			pkg = real
+			_, pkg = inferDirPkg(o.Task.TocarSolo, roomPath)
 		}
-		// sin nombre no hay suite posible: `package _test` en el mismo
-		// directorio rompe la compilación del cuarto y el implementador
-		// no puede arreglarlo. Y un `main` inferido cae en la misma
-		// pared que el real: `cmd/algo` con `expone: ["main.run(...)"]`
-		// daba una suite `package main_test` que importa el binario, y Go
-		// responde "imported as main and not used".
-		if pkg == "" || pkg == "main" {
-			return false, nil
-		}
-
-		// El examinador corre ANTES que el implementador, así que en un
-		// repo recién nacido todavía no hay go.mod. Sin ruta de import la
-		// suite llama a `pkg.Func()` sin importar `pkg`: no compila nunca
-		// y nadie puede tocarla. Sin ruta, no hay examen.
-		importPath = resolveImportPath(roomPath, dir)
-		if importPath == "" {
-			return false, nil
-		}
+		pendientes = append(pendientes, rutaPendiente{ruta: r, pkg: pkg, importPath: importPath})
+	}
+	if len(pendientes) == 0 {
+		return yaDelExaminador > 0, nil
 	}
 
-	if lenguaje == "rust" {
-		// como go.mod en Go: sin Cargo.toml no hay nombre que importar, y un
-		// crate sin biblioteca no se importa desde tests/
-		if _, pkg = crateExaminable(roomPath, o.Task.TocarSolo); pkg == "" {
-			return false, nil
-		}
-	}
-
-	prompt := buildPrompt(o.Task, pkg, lenguaje)
-	rel := o.Task.ExamenVisible
-	if node {
-		rel, _ = RutasNode(o.Task)
-	}
-	if rel == "" && len(o.Task.TocarSolo) > 0 {
-		rel = o.Task.TocarSolo[0]
-	}
-	prompt += pistaProyecto(roomPath, rel, o.Task.ListoCuando)
-	prompt += contextoTarea(o.Root, o.Task)
-	if contrato != "" {
-		prompt += "\nFIRMAS Y CASOS DEL ESQUELETO (sin cuerpos de implementación):\n" + contrato + "\n"
-	}
 	// Un rol de texto no garantiza ceguera: algunos CLIs conservan acceso de
 	// lectura al cwd. En el camino del esqueleto el modelo recibe únicamente
 	// el contrato, desde un directorio vacío ajeno al cuarto de trabajo.
@@ -210,101 +175,167 @@ func Run(ctx context.Context, roomPath string, o Options) (bool, error) {
 		}
 		defer os.RemoveAll(cuartoExamen)
 	}
-	req := loop.Request{
-		RoomPath: cuartoExamen,
-		Prompt:   prompt,
-		Model:    o.Model,
-		Timeout:  o.Timeout,
-		Texto:    true,
+
+	nombradas := o.Task.ExamenEsqueleto || len(RutasNombradas(o.Task, lenguaje)) > 0
+	varias := len(rutas) > 1
+	rotular := func(rel, msg string) string {
+		if !varias {
+			return msg
+		}
+		return rel + ": " + msg
 	}
-	res, err := o.Agent.Run(ctx, req)
-	if o.OnUsage != nil {
-		o.OnUsage(res.Tokens)
+
+	var escritas []sealed.Archivo
+	var ocultas []sealed.Archivo
+	var errores []string
+	var avisos []string
+
+	for _, p := range pendientes {
+		visibleRel := ""
+		if nombradas {
+			visibleRel = p.ruta.Visible
+		}
+		promptBase := buildPromptRuta(o.Task, p.pkg, lenguaje, visibleRel, varias)
+		relPista := p.ruta.Visible
+		if !nombradas && len(o.Task.TocarSolo) > 0 {
+			relPista = o.Task.TocarSolo[0]
+		}
+		promptBase += pistaProyecto(roomPath, relPista, o.Task.ListoCuando)
+		promptBase += contextoTarea(o.Root, o.Task)
+		if contrato != "" {
+			promptBase += "\nFIRMAS Y CASOS DEL ESQUELETO (sin cuerpos de implementación):\n" + contrato + "\n"
+		}
+
+		var visibleContent string
+		var hidden, imports []string
+		var ultimoErr error
+		for intento := 1; intento <= maxIntentosRuta; intento++ {
+			if intento > 1 && ctx != nil && ctx.Err() != nil {
+				break
+			}
+			prompt := promptBase
+			if ultimoErr != nil {
+				prompt += fmt.Sprintf("\nPrevious attempt for %s was rejected: %s\nFix that issue and return ONLY the JSON.\n", p.ruta.Visible, ultimoErr)
+			}
+			res, err := o.Agent.Run(ctx, loop.Request{
+				RoomPath: cuartoExamen,
+				Prompt:   prompt,
+				Model:    o.Model,
+				Effort:   effort,
+				Timeout:  o.Timeout,
+				Texto:    true,
+			})
+			if o.OnUsage != nil {
+				o.OnUsage(res.Tokens)
+			}
+			if o.Root != "" {
+				if recordErr := guardarUso(o.Root, o.Task.ID, res.Tokens); recordErr != nil {
+					return false, fmt.Errorf(idioma.T("no se pudo registrar el gasto del examinador · %w"), recordErr)
+				}
+			}
+			if err != nil {
+				ultimoErr = fmt.Errorf(idioma.T("el examinador no pudo invocar al modelo · %s"), err)
+				continue
+			}
+			text := res.Text
+			if strings.TrimSpace(text) == "" {
+				text = res.Stdout
+			}
+			var visible []string
+			visible, hidden, imports, err = parseRespText(text)
+			if err != nil {
+				ultimoErr = fmt.Errorf(idioma.T("la respuesta del examinador no se pudo leer · %s"), err)
+				continue
+			}
+			if len(visible) == 0 {
+				ultimoErr = fmt.Errorf(idioma.T("el examinador no devolvió ninguna prueba visible"))
+				continue
+			}
+			if o.Task.ExamenEsqueleto || node || lenguaje == "typescript" || lenguaje == "javascript" {
+				if roto := importRelativoRoto(roomPath, p.ruta.Visible, imports, o.Task.TocarSolo); roto != "" {
+					ultimoErr = fmt.Errorf(idioma.T("la suite del examinador importa %s, que no existe desde %s"), roto, p.ruta.Visible)
+					continue
+				}
+			}
+			var okVisible bool
+			visibleContent, okVisible = suiteCompleta(lenguaje, roomPath, p.pkg, p.importPath, imports, visible)
+			if !okVisible {
+				ultimoErr = fmt.Errorf(idioma.T("no se pudieron resolver los imports de la suite visible"))
+				continue
+			}
+			if err := validarSintaxisEnProyecto(roomPath, lenguaje, p.ruta.Visible, visibleContent); err != nil {
+				ultimoErr = fmt.Errorf(idioma.T("la suite visible del examinador no compila · %s"), err)
+				continue
+			}
+			ultimoErr = nil
+			break
+		}
+		if ultimoErr != nil {
+			errores = append(errores, rotular(p.ruta.Visible, ultimoErr.Error()))
+			continue
+		}
+
+		escritas = append(escritas, sealed.Archivo{Archivo: p.ruta.Visible, Content: visibleContent})
+
+		if len(hidden) == 0 {
+			avisos = append(avisos, rotular(p.ruta.Oculta, idioma.T("el examinador no devolvió suite oculta · el paso suite_oculta se omite")))
+			continue
+		}
+		hiddenContent, okHidden := suiteCompleta(lenguaje, roomPath, p.pkg, p.importPath, imports, hidden)
+		if !okHidden {
+			avisos = append(avisos, rotular(p.ruta.Oculta, idioma.T("no se pudieron resolver los imports de la suite oculta · solo queda la visible")))
+			continue
+		}
+		if err := validarSintaxisEnProyecto(roomPath, lenguaje, p.ruta.Oculta, hiddenContent); err != nil {
+			avisos = append(avisos, rotular(p.ruta.Oculta, fmt.Sprintf(idioma.T("la suite oculta del examinador no compila · solo queda la visible · %s"), err)))
+			continue
+		}
+		ocultas = append(ocultas, sealed.Archivo{Archivo: p.ruta.Oculta, Content: hiddenContent})
 	}
-	if o.Root != "" {
-		if recordErr := guardarUso(o.Root, o.Task.ID, res.Tokens); recordErr != nil {
-			return false, fmt.Errorf(idioma.T("no se pudo registrar el gasto del examinador · %w"), recordErr)
+
+	var absVisibles []string
+	for _, e := range escritas {
+		abs := filepath.Join(roomPath, filepath.FromSlash(e.Archivo))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			return yaDelExaminador > 0, fmt.Errorf(idioma.T("no se pudo preparar la suite visible · %s"), err)
+		}
+		if err := os.WriteFile(abs, []byte(e.Content), 0o644); err != nil {
+			return yaDelExaminador > 0, fmt.Errorf(idioma.T("no se pudo escribir la suite visible · %s"), err)
+		}
+		absVisibles = append(absVisibles, abs)
+	}
+	if len(absVisibles) > 0 {
+		commitVisible(roomPath, absVisibles...)
+	}
+
+	hay := len(escritas) > 0 || yaDelExaminador > 0
+	if len(ocultas) > 0 {
+		todasOcultas := ocultas
+		if yaDelExaminador > 0 {
+			if prev, err := sealed.Read(o.Root, o.Task.ID); err == nil {
+				nuevas := map[string]bool{}
+				for _, a := range ocultas {
+					nuevas[a.Archivo] = true
+				}
+				var combinadas []sealed.Archivo
+				for _, a := range prev.Ocultas() {
+					if !nuevas[a.Archivo] {
+						combinadas = append(combinadas, a)
+					}
+				}
+				todasOcultas = append(combinadas, ocultas...)
+			}
+		}
+		if err := sealed.Write(o.Root, o.Task.ID, sealed.SuiteOculta{Archivos: todasOcultas}); err != nil {
+			avisos = append(avisos, fmt.Sprintf(idioma.T("no se pudo sellar la suite oculta · solo queda la visible · %s"), err))
 		}
 	}
-	if err != nil {
-		return false, fmt.Errorf(idioma.T("el examinador no pudo invocar al modelo · %s"), err)
-	}
 
-	text := res.Text
-	if strings.TrimSpace(text) == "" {
-		text = res.Stdout
+	mensajes := append(errores, avisos...)
+	if len(mensajes) > 0 {
+		return hay, fmt.Errorf("%s", strings.Join(mensajes, " · "))
 	}
-	visible, hidden, imports, err := parseRespText(text)
-	if err != nil {
-		return false, fmt.Errorf(idioma.T("la respuesta del examinador no se pudo leer · %s"), err)
-	}
-	if len(visible) == 0 {
-		return false, fmt.Errorf(idioma.T("el examinador no devolvió ninguna prueba visible"))
-	}
-
-	visibleRelPath, hiddenRelPath := RutasSuite(o.Task, lenguaje)
-	if o.Task.ExamenEsqueleto {
-		visibleRelPath = o.Task.ExamenVisible
-		_, hiddenName := nombresSuite(lenguaje)
-		hiddenRelPath = toRelPath(filepath.Join(filepath.Dir(visibleRelPath), hiddenName))
-	}
-	if node {
-		visibleRelPath, hiddenRelPath = RutasNode(o.Task)
-	}
-	if o.Task.ExamenEsqueleto || node {
-		// el implementador no puede tocar esta prueba: si importa un
-		// archivo que no existe (ni lo va a crear la tarea) no pasa nunca y
-		// la tarea quema sus intentos
-		if roto := importRelativoRoto(roomPath, visibleRelPath, imports, o.Task.TocarSolo); roto != "" {
-			return false, fmt.Errorf(idioma.T("la suite del examinador importa %s, que no existe desde %s"), roto, visibleRelPath)
-		}
-	}
-
-	visibleContent, okVisible := suiteCompleta(lenguaje, roomPath, pkg, importPath, imports, visible)
-	if !okVisible {
-		return false, fmt.Errorf(idioma.T("no se pudieron resolver los imports de la suite visible"))
-	}
-	// un examinador que emite pruebas que no compilan bloquea al
-	// implementador: no puede tocar el archivo y su impl correcta
-	// igual da "build failed". Si la suite ni siquiera parsea, se
-	// descarta y el implementador corre sin suite ciega.
-	if err := validarSintaxisEnProyecto(roomPath, lenguaje, visibleRelPath, visibleContent); err != nil {
-		return false, fmt.Errorf(idioma.T("la suite visible del examinador no compila · %s"), err)
-	}
-	if err := os.MkdirAll(filepath.Dir(filepath.Join(roomPath, visibleRelPath)), 0o755); err != nil {
-		return false, fmt.Errorf(idioma.T("no se pudo preparar la suite visible · %s"), err)
-	}
-	visiblePath := filepath.Join(roomPath, filepath.FromSlash(visibleRelPath))
-	if err := os.WriteFile(visiblePath, []byte(visibleContent), 0o644); err != nil {
-		return false, fmt.Errorf(idioma.T("no se pudo escribir la suite visible · %s"), err)
-	}
-	// commit visible tests so the loop's revertFueraDeAlcance does not
-	// undo them — git status won't list committed files as "changed".
-	commitVisible(roomPath, visiblePath)
-
-	// Desde aquí la visible ya existe y es la que juzga la tarea: lo que
-	// falle con la oculta deja el paso suite_oculta sin correr, no a la
-	// tarea sin examen. (Esperar a tener las dos para escribir la visible
-	// dejaba sin suite a toda tarea cuyo examinador no devolvía "hidden",
-	// y con las rutas de prueba vedadas nadie más podía escribirla.)
-	if len(hidden) == 0 {
-		return true, fmt.Errorf(idioma.T("el examinador no devolvió suite oculta · el paso suite_oculta se omite"))
-	}
-	hiddenContent, okHidden := suiteCompleta(lenguaje, roomPath, pkg, importPath, imports, hidden)
-	if !okHidden {
-		return true, fmt.Errorf(idioma.T("no se pudieron resolver los imports de la suite oculta · solo queda la visible"))
-	}
-	if err := validarSintaxisEnProyecto(roomPath, lenguaje, hiddenRelPath, hiddenContent); err != nil {
-		return true, fmt.Errorf(idioma.T("la suite oculta del examinador no compila · solo queda la visible · %s"), err)
-	}
-	s := sealed.SuiteOculta{
-		Content: hiddenContent,
-		Archivo: hiddenRelPath,
-	}
-	if err := sealed.Write(o.Root, o.Task.ID, s); err != nil {
-		return true, fmt.Errorf(idioma.T("no se pudo sellar la suite oculta · solo queda la visible · %s"), err)
-	}
-	return true, nil
+	return hay, nil
 }
 
 // mensajeExamen es el commit con que el examinador fija su prueba visible.
@@ -385,33 +416,13 @@ func dentroDeAlcance(roomPath, abs string, tocarSolo []string) bool {
 	return false
 }
 
-// RutasNode devuelve la suite visible y la oculta de una tarea TS/JS sin
-// esqueleto: la visible es el archivo de prueba que nombra listo_cuando
-// (con la ruta de tocar_solo si la trae relativa a un cd) y la oculta va a
-// su lado. Sin archivo nombrado, "".
+// RutasNode devuelve la primera suite visible que el comando de una tarea
+// TS/JS nombra, con la oculta que va a su lado. Sin prueba nombrada, "".
 func RutasNode(t task.Task) (visible, oculta string) {
-	for _, a := range task.ArchivosDePrueba(t.ListoCuando) {
-		ext := path.Ext(a)
-		if !task.EsArchivoDePrueba(a) || !strings.Contains(".ts.tsx.js.jsx.mjs.cjs", ext) || ext == "" {
-			continue
+	for _, r := range RutasNombradas(t, "") {
+		if extensionDelLenguaje("typescript", r.Visible) || extensionDelLenguaje("javascript", r.Visible) {
+			return r.Visible, r.Oculta
 		}
-		// relativa a un `cd dir &&` del comando, la suite vive en dir
-		visible = a
-		if f := strings.Fields(t.ListoCuando); len(f) > 2 && f[0] == "cd" && f[2] == "&&" {
-			visible = path.Join(f[1], a)
-		}
-		for _, p := range t.TocarSolo {
-			if p == a || strings.HasSuffix(p, "/"+a) {
-				visible = p
-				break
-			}
-		}
-		lenguaje := "typescript"
-		if !strings.HasPrefix(ext, ".ts") {
-			lenguaje = "javascript"
-		}
-		_, o := nombresSuite(lenguaje)
-		return toRelPath(visible), toRelPath(path.Join(path.Dir(visible), o))
 	}
 	return "", ""
 }
@@ -541,6 +552,14 @@ func pistaProyecto(roomPath, rel, listoCuando string) string {
 // en el prompt: sin decirlo, el modelo asume Go y devuelve una suite que
 // el proyecto no puede correr.
 func buildPrompt(t task.Task, pkg, lenguaje string) string {
+	v := t.ExamenVisible
+	if !t.ExamenEsqueleto {
+		v, _ = RutasNode(t)
+	}
+	return buildPromptRuta(t, pkg, lenguaje, v, false)
+}
+
+func buildPromptRuta(t task.Task, pkg, lenguaje, visibleRel string, varias bool) string {
 	var b strings.Builder
 	b.WriteString("You are loom's blind examiner. You write tests WITHOUT seeing the implementation.\n\n")
 	fmt.Fprintf(&b, "Task: %s — %s\n", t.ID, t.Titulo)
@@ -551,12 +570,11 @@ func buildPrompt(t task.Task, pkg, lenguaje string) string {
 	if len(t.Expone) > 0 {
 		fmt.Fprintf(&b, "Public contract (signatures it must expose): %s\n", strings.Join(t.Expone, "; "))
 	}
-	v := t.ExamenVisible
-	if !t.ExamenEsqueleto {
-		v, _ = RutasNode(t)
-	}
-	if v != "" {
-		fmt.Fprintf(&b, "The visible test must live in %s and be discovered by done_when.\n", v)
+	if visibleRel != "" {
+		fmt.Fprintf(&b, "The visible test must live in %s and be discovered by done_when.\n", visibleRel)
+		if varias {
+			fmt.Fprintf(&b, "This call writes ONLY %s (the other test files in done_when are written in separate calls).\n", visibleRel)
+		}
 	}
 	if len(t.TocarSolo) > 0 {
 		fmt.Fprintf(&b, "Files it may touch: %s\n", strings.Join(t.TocarSolo, ", "))
@@ -569,7 +587,11 @@ func buildPrompt(t task.Task, pkg, lenguaje string) string {
 		fmt.Fprintf(&b, "Go package of the tests: %s_test\n", pkg)
 	}
 	if lenguaje == "rust" {
-		fmt.Fprintf(&b, "Rust crate under test: %s · the suite runs with: cargo %s\n", pkg, strings.Join(ArgsCargo(crateDeTarea(t.TocarSolo), objetivoRust(t.ID), false), " "))
+		obj := objetivoRust(t.ID)
+		if visibleRel != "" {
+			obj = strings.TrimSuffix(path.Base(visibleRel), ".rs")
+		}
+		fmt.Fprintf(&b, "Rust crate under test: %s · the suite runs with: cargo %s\n", pkg, strings.Join(ArgsCargo(crateDeRuta(visibleRel, t.TocarSolo), obj, false), " "))
 	}
 	b.WriteString(`
 Rules:
@@ -749,6 +771,54 @@ func inferDirPkg(tocarSolo []string, roomPath string) (dir, pkg string) {
 	return absDir, pkg
 }
 
+// paqueteGoDeRuta resuelve el nombre de paquete y el importPath del directorio
+// donde cae visibleRel. Devuelve "", "" si es package main o no hay go.mod.
+func paqueteGoDeRuta(roomPath, visibleRel string, t task.Task, unica bool) (pkg, importPath string) {
+	relDir := path.Dir(toRelPath(visibleRel))
+	absDir := roomPath
+	if relDir == "." || relDir == "" {
+		pkg = "main"
+	} else {
+		absDir = filepath.Join(roomPath, filepath.FromSlash(relDir))
+		parts := strings.Split(relDir, "/")
+		pkg = parts[len(parts)-1]
+		if pkg == "" || pkg == "." {
+			pkg = "main"
+		}
+	}
+	switch real := paqueteReal(absDir); real {
+	case "":
+		if n := paqueteDeExponePara(t.Expone, pkg, unica); n != "" {
+			pkg = n
+		}
+	case "main":
+		return "", ""
+	default:
+		pkg = real
+	}
+	if pkg == "" || pkg == "main" {
+		return "", ""
+	}
+	importPath = resolveImportPath(roomPath, absDir)
+	if importPath == "" {
+		return "", ""
+	}
+	return pkg, importPath
+}
+
+func paqueteDeExponePara(expone []string, basePkg string, unica bool) string {
+	for _, f := range expone {
+		f = strings.TrimSpace(f)
+		if i := strings.Index(f, "."); i > 0 && esIdentificador(f[:i]) && f[:i] == basePkg {
+			return basePkg
+		}
+	}
+	if unica || basePkg == "main" {
+		return paqueteDeExpone(expone)
+	}
+	return ""
+}
+
 // paqueteDeExpone saca el nombre de paquete del prefijo de las firmas
 // prometidas ("numeros.Media(xs []float64) (float64, error)" → numeros).
 // Devuelve "" si ninguna firma viene calificada.
@@ -817,19 +887,25 @@ func paqueteReal(dir string) string {
 
 func toRelPath(p string) string { return filepath.ToSlash(p) }
 
-// commitVisible commits the visible test file to the worktree so the
-// implementer loop won't revert it (the revert applies to changes, not
-// to already-committed files).
-func commitVisible(roomPath, absPath string) {
-	rel, err := filepath.Rel(roomPath, absPath)
-	if err != nil {
+// commitVisible commits all visible test files to the worktree in a single
+// commit so the implementer loop won't revert them (the revert applies to
+// changes, not to already-committed files).
+func commitVisible(roomPath string, absPaths ...string) {
+	var rels []string
+	for _, absPath := range absPaths {
+		rel, err := filepath.Rel(roomPath, absPath)
+		if err == nil {
+			rels = append(rels, rel)
+		}
+	}
+	if len(rels) == 0 {
 		return
 	}
 	git := func(args ...string) {
 		cmd := exec.Command("git", append([]string{"-C", roomPath}, args...)...)
 		_ = cmd.Run()
 	}
-	git("-c", "user.name=loom", "-c", "user.email=loom@local", "add", rel)
+	git(append([]string{"-c", "user.name=loom", "-c", "user.email=loom@local", "add", "--"}, rels...)...)
 	git("-c", "user.name=loom", "-c", "user.email=loom@local", "commit", "-m", mensajeExamen)
 }
 

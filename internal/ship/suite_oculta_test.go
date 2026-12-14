@@ -88,3 +88,59 @@ func TestSuiteOcultaOmitidaDiceElMotivo(t *testing.T) {
 		t.Fatalf("la omisión debe pasar y decir por qué: %q %v", d, ok)
 	}
 }
+
+func TestSuiteOcultaMultiplesArchivosEscribeLimpiaYQuema(t *testing.T) {
+	root := repoConCommit(t)
+	tarea := taskTitulo("dos suites ocultas")
+	s := sealed.SuiteOculta{
+		Archivos: []sealed.Archivo{
+			{Archivo: "tests/loom_hidden_a.test.js", Content: "a\n"},
+			{Archivo: "tests/loom_hidden_b.test.js", Content: "b\n"},
+		},
+	}
+	if err := sealed.Write(root, tarea.ID, s); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := "test -f tests/loom_hidden_a.test.js && test -f tests/loom_hidden_b.test.js"
+	if _, detalle, ok := verificarSuiteOculta(context.Background(), root, root, tarea, cmd, time.Minute); !ok {
+		t.Fatalf("las dos suites ocultas debían estar en el cuarto durante la corrida: %s", detalle)
+	}
+	for _, rel := range []string{"tests/loom_hidden_a.test.js", "tests/loom_hidden_b.test.js"} {
+		if _, err := os.Stat(filepath.Join(root, rel)); !os.IsNotExist(err) {
+			t.Errorf("la suite oculta %s no se limpió del cuarto", rel)
+		}
+	}
+	if sealed.Exists(root, tarea.ID) {
+		t.Error("el sello aprobado debía quemarse")
+	}
+
+	// fallo de compilación en el segundo archivo oculto también se reconoce
+	if !noCompila("pkg/loom_hidden_b_test.go:4:1: syntax\nFAIL pkg [build failed]\n", "pkg/loom_hidden_a_test.go", "pkg/loom_hidden_b_test.go") {
+		t.Error("noCompila debía detectar el segundo archivo oculto")
+	}
+}
+
+func TestMismosFallosQueLaBaseCacheaPorCommitBase(t *testing.T) {
+	root := repoConCommit(t)
+	contador := filepath.Join(root, ".loom", "base.runs")
+	if err := os.MkdirAll(filepath.Dir(contador), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := "sh -c 'echo x >> " + contador + "; echo \"--- FAIL: TestPrevio (0.00s)\"; exit 1'"
+	crudo := "--- FAIL: TestPrevio (0.00s)\nFAIL\n"
+
+	if _, mismos := mismosFallosQueLaBase(context.Background(), root, "main", "main", cmd, time.Minute, crudo); !mismos {
+		t.Fatal("primera comparación contra base debía reconocer el mismo fallo")
+	}
+	if _, mismos := mismosFallosQueLaBase(context.Background(), root, "main", "main", cmd, time.Minute, crudo); !mismos {
+		t.Fatal("segunda comparación contra base debía reconocer el mismo fallo")
+	}
+	raw, err := os.ReadFile(contador)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(strings.Split(strings.TrimSpace(string(raw)), "\n")); n != 1 {
+		t.Errorf("la suite en base corrió %d veces para el mismo commit, quiero 1", n)
+	}
+}

@@ -115,7 +115,7 @@ func runTaskAdd(root, titulo, agente string) error {
 }
 
 func newTaskSealCmd() *cobra.Command {
-	var visible, oculta string
+	var visibles, ocultas []string
 	var forzar bool
 	cmd := &cobra.Command{
 		Use:   "seal <id>",
@@ -125,14 +125,16 @@ aparte, fuera del bucle del implementador— en vez de dejárselas al
 examinador ciego.
 
 La suite --visible se copia al cuarto de la tarea cuando corra: el
-implementador la ve y es su criterio de aceptación. La suite --oculta se
+implementador la ve y es su criterio de aceptación. La suite --hidden se
 sella con hash y solo corre en la esclusa de salida (loom ship), que
-no distingue si la escribió un humano o el examinador.
+no distingue si la escribió un humano o el examinador. Si listo_cuando
+nombra varios archivos de prueba, repite --visible y --hidden en el mismo
+orden, un par por archivo.
 
 Los archivos se leen del disco al sellar, así que después puedes borrarlos:
 lo sellado ya no depende de ellos.`,
-		Example: `  loom task seal T-001 --visible pruebas/visible_test.go --oculta pruebas/oculta_test.go
-  loom task seal T-001 --visible v.py --oculta o.py --forzar`,
+		Example: `  loom task seal T-001 --visible pruebas/visible_test.go --hidden pruebas/oculta_test.go
+  loom task seal T-090 --visible v1.js --hidden o1.js --visible v2.js --hidden o2.js`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
@@ -143,21 +145,25 @@ lo sellado ya no depende de ellos.`,
 			if err != nil {
 				return err
 			}
-			return runTaskSeal(root, id, visible, oculta, forzar)
+			return runTaskSealPares(root, id, visibles, ocultas, forzar)
 		},
 	}
-	cmd.Flags().StringVar(&visible, "visible", "", "archivo con las pruebas que el implementador SÍ ve")
-	cmd.Flags().StringVar(&oculta, "hidden", "", "archivo con las pruebas que se sellan y solo corren en ship")
+	cmd.Flags().StringArrayVar(&visibles, "visible", nil, "archivo con las pruebas que el implementador SÍ ve (repetible)")
+	cmd.Flags().StringArrayVar(&ocultas, "hidden", nil, "archivo con las pruebas que se sellan y solo corren en ship (repetible)")
 	cmd.Flags().BoolVar(&forzar, "force", false, "reemplaza una suite ya sellada")
 	_ = cmd.MarkFlagRequired("visible")
 	_ = cmd.MarkFlagRequired("hidden")
 	return cmd
 }
 
-// runTaskSeal sella una suite escrita a mano. Las rutas dentro del cuarto
-// salen de examiner.RutasSuite, el mismo camino que usa el examinador
-// automático: de acá para abajo nadie distingue el origen.
 func runTaskSeal(root, id, visiblePath, ocultaPath string, forzar bool) error {
+	return runTaskSealPares(root, id, []string{visiblePath}, []string{ocultaPath}, forzar)
+}
+
+// runTaskSealPares sella una o varias suites escritas a mano. Las rutas dentro
+// del cuarto salen de examiner.Rutas, el mismo camino que usa el examinador
+// automático: de acá para abajo nadie distingue el origen.
+func runTaskSealPares(root, id string, visiblesPaths, ocultasPaths []string, forzar bool) error {
 	t, err := task.Load(config.TasksDir(root), id)
 	if err != nil {
 		return fmt.Errorf(idioma.T("no existe la tarea %s · créala con loom task add"), id)
@@ -165,35 +171,55 @@ func runTaskSeal(root, id, visiblePath, ocultaPath string, forzar bool) error {
 	if sealed.Exists(root, id) && !forzar {
 		return fmt.Errorf(idioma.T("%s ya tiene una suite sellada · usa --forzar para reemplazarla"), id)
 	}
-
-	visible, err := leerSuite(root, visiblePath)
-	if err != nil {
-		return err
-	}
-	oculta, err := leerSuite(root, ocultaPath)
-	if err != nil {
-		return err
+	if len(visiblesPaths) != len(ocultasPaths) {
+		return fmt.Errorf(idioma.T("pares desbalanceados: %d --visible y %d --hidden · pasa un --hidden por cada --visible"), len(visiblesPaths), len(ocultasPaths))
 	}
 
-	rutaVisible, rutaOculta := examiner.RutasSuite(t, config.DetectLanguage(root))
+	rutas := examiner.Rutas(t, config.DetectLanguage(root))
+	if len(visiblesPaths) != len(rutas) {
+		esperadas := make([]string, len(rutas))
+		for i, r := range rutas {
+			esperadas[i] = r.Visible
+		}
+		return fmt.Errorf(idioma.T("%s espera %d suite(s) (%s) y recibiste %d · pasa un par --visible/--hidden por archivo"), id, len(rutas), strings.Join(esperadas, ", "), len(visiblesPaths))
+	}
+
+	archVisibles := make([]sealed.Archivo, 0, len(rutas))
+	archOcultas := make([]sealed.Archivo, 0, len(rutas))
+	var nombresVisibles, nombresOcultas []string
+	for i, r := range rutas {
+		visible, err := leerSuite(root, visiblesPaths[i])
+		if err != nil {
+			return err
+		}
+		oculta, err := leerSuite(root, ocultasPaths[i])
+		if err != nil {
+			return err
+		}
+		archVisibles = append(archVisibles, sealed.Archivo{Archivo: r.Visible, Content: visible})
+		archOcultas = append(archOcultas, sealed.Archivo{Archivo: r.Oculta, Content: oculta})
+		nombresVisibles = append(nombresVisibles, r.Visible)
+		nombresOcultas = append(nombresOcultas, r.Oculta)
+	}
+
 	s := sealed.SuiteOculta{
-		Content:        oculta,
-		Archivo:        rutaOculta,
-		Visible:        visible,
-		ArchivoVisible: rutaVisible,
+		Archivos:         archOcultas,
+		ArchivosVisibles: archVisibles,
 	}
 	if err := sealed.Write(root, id, s); err != nil {
 		return fmt.Errorf(idioma.T("no se pudo sellar la suite de %s · %s"), id, err)
 	}
 
+	resVisible := strings.Join(nombresVisibles, ", ")
+	resOculta := strings.Join(nombresOcultas, ", ")
 	if err := out.Data(map[string]string{
 		"id":      id,
-		"visible": rutaVisible,
-		"oculta":  rutaOculta,
+		"visible": resVisible,
+		"oculta":  resOculta,
 	}); err != nil {
 		return err
 	}
-	out.Line(idioma.T("✓ %s sellada a mano · visible → %s en el cuarto"), id, rutaVisible)
+	out.Line(idioma.T("✓ %s sellada a mano · visible → %s en el cuarto"), id, resVisible)
 	out.Line(idioma.T("  la oculta se verifica en loom ship y se quema al usarse"))
 	return nil
 }

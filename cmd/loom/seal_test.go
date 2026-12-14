@@ -181,3 +181,61 @@ func TestTaskSealTareaInexistente(t *testing.T) {
 		t.Errorf("sellar una tarea inexistente = %v", err)
 	}
 }
+
+func TestTaskSealMultiplesParesSobreRutasNombradas(t *testing.T) {
+	root := repoConTarea(t, "package.json")
+	tk := task.Task{
+		Version:        task.Version,
+		ID:             "T-090",
+		Titulo:         "riders",
+		ListoCuando:    "node --test tests/suitsRiders.test.js tests/riderConfig.test.js",
+		TocarSolo:      []string{"src/**"},
+		Expone:         []string{"loadSuits()", "riderConfig(id)"},
+		LimiteIntentos: task.DefaultLimiteIntentos,
+		LimiteLineas:   task.DefaultLimiteLineas,
+	}
+	if err := task.Save(config.TasksDir(root), tk); err != nil {
+		t.Fatal(err)
+	}
+
+	v1 := escribirSuite(t, root, "manual/v1.js", "test('v1', () => {});\n")
+	v2 := escribirSuite(t, root, "manual/v2.js", "test('v2', () => {});\n")
+	o1 := escribirSuite(t, root, "manual/o1.js", "test('o1', () => {});\n")
+	o2 := escribirSuite(t, root, "manual/o2.js", "test('o2', () => {});\n")
+
+	out = ui.New(io.Discard, false)
+	// un solo par cuando listo_cuando nombra dos archivos debe fallar diciendo cuántas espera
+	if err := runTaskSealPares(root, "T-090", []string{v1}, []string{o1}, false); err == nil || !strings.Contains(err.Error(), "2") {
+		t.Fatalf("un solo par para dos rutas debía fallar: %v", err)
+	}
+	// pares desbalanceados
+	if err := runTaskSealPares(root, "T-090", []string{v1, v2}, []string{o1}, false); err == nil {
+		t.Fatal("pares desbalanceados debían fallar")
+	}
+
+	// por CLI con banderas repetibles
+	cmd := newTaskSealCmd()
+	cmd.SetArgs([]string{"T-090", "--visible", filepath.Join(root, v1), "--hidden", filepath.Join(root, o1), "--visible", filepath.Join(root, v2), "--hidden", filepath.Join(root, o2)})
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(wd) })
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("seal CLI multi-par: %v", err)
+	}
+
+	s, err := sealed.Read(root, "T-090")
+	if err != nil {
+		t.Fatalf("sealed.Read: %v", err)
+	}
+	if len(s.Visibles()) != 2 || s.Visibles()[0].Archivo != "tests/suitsRiders.test.js" || s.Visibles()[1].Archivo != "tests/riderConfig.test.js" {
+		t.Fatalf("visibles selladas = %+v", s.Visibles())
+	}
+	if len(s.Ocultas()) != 2 || s.Ocultas()[0].Archivo != "tests/loom_hidden_suitsRiders.test.js" || s.Ocultas()[1].Archivo != "tests/loom_hidden_riderConfig.test.js" {
+		t.Fatalf("ocultas selladas = %+v", s.Ocultas())
+	}
+}

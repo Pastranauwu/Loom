@@ -59,6 +59,12 @@ func TestAmpliarPruebasPropias(t *testing.T) {
 			TocarSolo:   []string{"src/csv.ts", "src/csv.test.ts"},
 			Expone:      []string{"aCsv(filas: Fila[]): string"},
 		},
+		{
+			Titulo:      "riders",
+			ListoCuando: "node --test tests/suitsRiders.test.js tests/riderConfig.test.js",
+			TocarSolo:   []string{"src/riders.js", "tests/suitsRiders.test.js", "tests/riderConfig.test.js"},
+			Expone:      []string{"loadSuits()", "riderConfig(id)"},
+		},
 	}
 	ampliarPruebasPropias(bs)
 
@@ -76,6 +82,9 @@ func TestAmpliarPruebasPropias(t *testing.T) {
 	// TS con expone: la suite es del examinador, sale del alcance
 	if strings.Join(bs[3].TocarSolo, ",") != "src/csv.ts" {
 		t.Errorf("TS examinable: tocar_solo[3] = %v, quiero src/csv.ts", bs[3].TocarSolo)
+	}
+	if strings.Join(bs[4].TocarSolo, ",") != "src/riders.js" {
+		t.Errorf("JS examinable con dos suites: tocar_solo[4] = %v, quiero solo src/riders.js", bs[4].TocarSolo)
 	}
 }
 

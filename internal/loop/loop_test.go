@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/task"
@@ -1058,5 +1059,65 @@ func TestCausaEligeLaLineaQueDiceQueFallo(t *testing.T) {
 	}
 	if got := causa("solo esto"); got != "solo esto" {
 		t.Fatalf("sin coincidencia = %q", got)
+	}
+}
+
+// Editar el contrato entre corridas obliga al prompt entero: el corto no
+// lo trae y el agente seguía con el alcance viejo. La edición se mide
+// contra el arranque de la sesión, no contra su último intento.
+func TestContratoEditadoNoRetomaLaSesion(t *testing.T) {
+	ahora := time.Now().UTC()
+	for nombre, c := range map[string]struct {
+		editado time.Time
+		retoma  bool
+	}{
+		"editado después":            {ahora, false},
+		"editado a media sesión":     {ahora.Add(-90 * time.Minute), false},
+		"sin editar desde la sesión": {ahora.Add(-3 * time.Hour), true},
+	} {
+		t.Run(nombre, func(t *testing.T) {
+			root := repoConCommit(t)
+			tk := tareaDePrueba()
+			if err := os.MkdirAll(config.TasksDir(root), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := task.Save(config.TasksDir(root), tk); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(task.Path(config.TasksDir(root), tk.ID), c.editado, c.editado); err != nil {
+				t.Fatal(err)
+			}
+			s, err := openStore(root, tk.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, a := range []Attempt{
+				{Inicio: ahora.Add(-2 * time.Hour)},
+				{Inicio: ahora.Add(-1 * time.Hour), Reanudado: true},
+			} {
+				a.Intento = i + 1
+				if err := s.Append(a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ag := &agenteFalso{nombre: "claude", sesion: "s-1", tokens: Tokens{Turnos: 1, UltimoTurno: 1000}}
+			var primero Request
+			ag.hacer = func(veces int, req Request) (string, int, error) {
+				if veces == 1 {
+					primero = req
+					escribir(t, req.RoomPath, "src/done.txt", "x\n")
+				}
+				return "", 0, nil
+			}
+			o := optsDePrueba(t, root, ag, tk)
+			o.Ventana, o.ResumeBelowPct = 200_000, 70
+			o.SesionInicial, o.UltimoTurnoInicial = "s-0", 1000
+			if out, err := Run(context.Background(), o); err != nil || !out.Verde {
+				t.Fatalf("out=%+v err=%v", out, err)
+			}
+			if retomo := primero.Sesion == "s-0"; retomo != c.retoma {
+				t.Errorf("retomó = %v, quiero %v", retomo, c.retoma)
+			}
+		})
 	}
 }

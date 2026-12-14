@@ -35,16 +35,27 @@ func verificarSuiteOculta(ctx context.Context, root, roomPath string, t task.Tas
 		return nil, "error leyendo suite sellada · " + err.Error(), false
 	}
 
-	hiddenPath := filepath.Join(roomPath, filepath.FromSlash(s.Archivo))
-	if err := os.MkdirAll(filepath.Dir(hiddenPath), 0o755); err != nil {
-		return nil, "no se pudo preparar la suite oculta · " + err.Error(), false
-	}
-	if err := os.WriteFile(hiddenPath, []byte(s.Content), 0o644); err != nil {
-		return nil, "no se pudo escribir la suite oculta · " + err.Error(), false
-	}
+	ocultas := s.Ocultas()
+	var escritas []string
+	var rutasOcultas []string
 	// el cuarto no se queda con el examen; la suite sellada sigue en el
 	// repo principal salvo que este examen la consuma (ver abajo)
-	defer func() { _ = os.Remove(hiddenPath) }()
+	defer func() {
+		for _, p := range escritas {
+			_ = os.Remove(p)
+		}
+	}()
+	for _, a := range ocultas {
+		hiddenPath := filepath.Join(roomPath, filepath.FromSlash(a.Archivo))
+		if err := os.MkdirAll(filepath.Dir(hiddenPath), 0o755); err != nil {
+			return nil, "no se pudo preparar la suite oculta · " + err.Error(), false
+		}
+		if err := os.WriteFile(hiddenPath, []byte(a.Content), 0o644); err != nil {
+			return nil, "no se pudo escribir la suite oculta · " + err.Error(), false
+		}
+		escritas = append(escritas, hiddenPath)
+		rutasOcultas = append(rutasOcultas, a.Archivo)
+	}
 
 	salida, code := runComando(ctx, roomPath, pruebas, timeout, t.Red)
 	pasaron, fallaron := loop.ParseTestCounts(salida)
@@ -72,7 +83,7 @@ func verificarSuiteOculta(ctx context.Context, root, roomPath string, t task.Tas
 	// Una suite que no compila no juzga nada, y el implementador no puede
 	// arreglarla: sin nombrar la salida, la tarea quedaba frenada para
 	// siempre sin pista de qué borrar.
-	if noCompila(salida, s.Archivo) {
+	if noCompila(salida, rutasOcultas...) {
 		detalle = fmt.Sprintf(
 			"la suite oculta no compila · %s · no juzga nada: borra %s y vuelve a correr la tarea",
 			tail(salida), filepath.ToSlash(filepath.Join(".loom", "sealed", t.ID)),
@@ -91,11 +102,17 @@ func verificarSuiteOculta(ctx context.Context, root, roomPath string, t task.Tas
 }
 
 // noCompila reporta si el fallo es del propio examen y no de la
-// implementación: el compilador nombra el archivo de la suite.
-func noCompila(salida, archivo string) bool {
-	base := filepath.Base(archivo)
-	return base != "" && strings.Contains(salida, base) &&
-		(strings.Contains(salida, "build failed") || strings.Contains(salida, "setup failed") || strings.Contains(salida, "could not compile"))
+// implementación: el compilador nombra alguno de los archivos de la suite.
+func noCompila(salida string, archivos ...string) bool {
+	if !strings.Contains(salida, "build failed") && !strings.Contains(salida, "setup failed") && !strings.Contains(salida, "could not compile") {
+		return false
+	}
+	for _, archivo := range archivos {
+		if base := filepath.Base(archivo); base != "" && strings.Contains(salida, base) {
+			return true
+		}
+	}
+	return false
 }
 
 // guardarSalidaOculta deja la salida del examen oculto junto a los

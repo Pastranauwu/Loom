@@ -413,9 +413,17 @@ func sanearAlcance(bs []plan.Borrador, zonas, patrones []string, ocupados map[st
 func ampliarPruebasPropias(bs []plan.Borrador) {
 	for i := range bs {
 		t := task.Task{ListoCuando: bs[i].ListoCuando, TocarSolo: bs[i].TocarSolo, Expone: bs[i].Expone}
-		if v, _ := examiner.RutasNode(t); v != "" && len(t.Expone) > 0 {
-			bs[i].TocarSolo = slices.DeleteFunc(bs[i].TocarSolo, func(p string) bool { return p == v })
-			continue
+		leng := examiner.LenguajeDeTarea("", t)
+		if (leng == "typescript" || leng == "javascript") && len(t.Expone) > 0 {
+			if rs := examiner.RutasNombradas(t, ""); len(rs) > 0 {
+				vedadas := make(map[string]bool, len(rs)*2)
+				for _, r := range rs {
+					vedadas[r.Visible] = true
+					vedadas[r.Oculta] = true
+				}
+				bs[i].TocarSolo = slices.DeleteFunc(bs[i].TocarSolo, func(p string) bool { return vedadas[p] })
+				continue
+			}
 		}
 		for _, path := range task.ArchivosDePrueba(bs[i].ListoCuando) {
 			if config.MatchesAny(bs[i].TocarSolo, path) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -362,6 +363,52 @@ func TestVedaNoAplicaALaTareaDeIntegracion(t *testing.T) {
 	}
 	if got := patronesPruebaTarea(cfg, goRepo, normal); len(got) != 2 {
 		t.Errorf("veda = %v · una tarea examinable no toca sus pruebas", got)
+	}
+
+	multi := task.Task{
+		Version:     task.Version,
+		ID:          "T-090",
+		ListoCuando: "node --test tests/suitsRiders.test.js tests/riderConfig.test.js",
+		TocarSolo:   []string{"src/**"},
+		Expone:      []string{"loadSuits()", "riderConfig(id)"},
+	}
+	gotMulti := patronesPruebaTarea(cfg, goRepo, multi)
+	for _, quiero := range []string{
+		"tests/suitsRiders.test.js",
+		"tests/loom_hidden_suitsRiders.test.js",
+		"tests/riderConfig.test.js",
+		"tests/loom_hidden_riderConfig.test.js",
+	} {
+		if !slices.Contains(gotMulti, quiero) {
+			t.Errorf("falta %s en veda multi-archivo: %v", quiero, gotMulti)
+		}
+	}
+
+	esqMulti := task.Task{
+		Version:         task.Version,
+		ID:              "T-091",
+		ExamenEsqueleto: true,
+		ExamenVisible:   "tests/a.test.js",
+		ListoCuando:     "node --test tests/a.test.js tests/b.test.js",
+		TocarSolo:       []string{"src/a.js"},
+	}
+	gotEsq := patronesPruebaTarea(cfg, goRepo, esqMulti)
+	for _, quiero := range []string{"tests/a.test.js", "tests/b.test.js"} {
+		if !slices.Contains(gotEsq, quiero) {
+			t.Errorf("falta %s en veda esqueleto multi-archivo: %v", quiero, gotEsq)
+		}
+	}
+
+	var buf bytes.Buffer
+	prevOut, prevPlain := out, plainMode
+	out = ui.New(&buf, false)
+	plainMode = true
+	t.Cleanup(func() { out, plainMode = prevOut, prevPlain })
+	if fn := progresoIntento("T-090", "sonnet"); fn != nil {
+		fn(1, "examen")
+	}
+	if !strings.Contains(buf.String(), "T-090") || !strings.Contains(buf.String(), "examen") {
+		t.Errorf("progresoIntento en fase examen no imprimió avance: %q", buf.String())
 	}
 }
 

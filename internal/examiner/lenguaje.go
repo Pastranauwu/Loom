@@ -71,17 +71,17 @@ func lenguajeExamen(l string) string {
 // Go, así que ninguna tarea Python de un monorepo se examinaba.
 func lenguajeDeTarea(detectado string, t task.Task) string {
 	for _, p := range append([]string{t.ExamenVisible}, t.TocarSolo...) {
-		switch strings.ToLower(filepath.Ext(p)) {
-		case ".py":
-			return "python"
-		case ".go":
-			return "go"
-		case ".rs":
-			return "rust"
-		case ".ts", ".tsx":
-			return "typescript"
-		case ".js", ".jsx", ".mjs", ".cjs":
-			return "javascript"
+		if l := lenguajeDeRuta(p); l != "" {
+			return l
+		}
+	}
+	for _, tkn := range strings.Fields(t.ListoCuando) {
+		f := strings.TrimPrefix(strings.Trim(tkn, "()\"'"), "./")
+		if f == "" || strings.ContainsAny(f, "*?[$") || !task.EsArchivoDePrueba(f) {
+			continue
+		}
+		if l := lenguajeDeRuta(f); l != "" {
+			return l
 		}
 	}
 	return lenguajeExamen(detectado)
@@ -191,16 +191,20 @@ func validarSintaxis(lenguaje, contenido string) error {
 // validarSintaxisEnProyecto usa el parser del TypeScript instalado en el
 // cuarto. No ejecuta las aserciones: los stubs todavía deben fallarlas.
 func validarSintaxisEnProyecto(roomPath, lenguaje, nombre, contenido string) error {
-	if lenguaje == "rust" {
+	leng := lenguaje
+	if l := lenguajeDeRuta(nombre); l != "" {
+		leng = l
+	}
+	if leng == "rust" {
 		return validarRust(roomPath, nombre, contenido)
 	}
-	if lenguaje != "typescript" && lenguaje != "javascript" {
-		return validarSintaxis(lenguaje, contenido)
+	if leng != "typescript" && leng != "javascript" {
+		return validarSintaxis(leng, contenido)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeoutSintaxis)
 	defer cancel()
 	var cmd *exec.Cmd
-	if lenguaje == "javascript" {
+	if leng == "javascript" {
 		cmd = exec.CommandContext(ctx, "node", "--check", "--input-type=module")
 	} else {
 		const script = `const ts = require('typescript'); let s=''; process.stdin.on('data', c => s+=c); process.stdin.on('end', () => { const f=ts.createSourceFile(process.argv[1], s, ts.ScriptTarget.Latest, true); if (f.parseDiagnostics.length) { console.error(ts.flattenDiagnosticMessageText(f.parseDiagnostics[0].messageText, '\n')); process.exitCode=1; } });`

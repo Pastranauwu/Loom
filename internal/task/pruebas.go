@@ -72,21 +72,23 @@ func EsArchivoDePrueba(p string) bool {
 	return strings.HasPrefix(b, "test_")
 }
 
-// PruebaSinEscribir devuelve el primer archivo de prueba que cmd nombra
-// tal cual y que no está en el repo de dir, o "". vitest y jest ignoran un
-// archivo que no existe si otro de la lista sí: "run nuevo.test.ts
-// viejo.test.ts" corre el viejo y sale verde, así que ese verde no dice
-// nada de la prueba que falta. La ruta puede ser relativa a un `cd` o a
-// un --prefix: basta con que algún archivo termine en ella. Sin git no
-// opina.
-func PruebaSinEscribir(dir, cmd string) string {
+// PruebasSinEscribir devuelve, en el orden del comando, todos los archivos de
+// prueba que cmd nombra tal cual y que no están en el repo de dir. vitest y
+// jest ignoran un archivo que no existe si otro de la lista sí: "run
+// nuevo.test.ts viejo.test.ts" corre el viejo y sale verde, así que ese verde
+// no dice nada de la prueba que falta. La ruta puede ser relativa a un `cd` o
+// a un --prefix: basta con que algún archivo termine en ella. Sin git no
+// opina. Un módulo sin extensión no cuenta: el runner busca su compañero y el
+// comando no afirma que exista.
+func PruebasSinEscribir(dir, cmd string) []string {
 	c := exec.Command("git", "ls-files", "-co", "--exclude-standard")
 	c.Dir = dir
 	out, err := c.Output()
 	if err != nil {
-		return ""
+		return nil
 	}
 	archivos := strings.Split(string(out), "\n")
+	var faltan []string
 	for _, tkn := range strings.Fields(cmd) {
 		f := strings.TrimPrefix(strings.Trim(tkn, "()\"'"), "./")
 		if !EsArchivoDePrueba(f) || strings.ContainsAny(f, "*?[$") {
@@ -100,8 +102,17 @@ func PruebaSinEscribir(dir, cmd string) string {
 			}
 		}
 		if !existe {
-			return f
+			faltan = append(faltan, f)
 		}
+	}
+	return faltan
+}
+
+// PruebaSinEscribir devuelve el primer archivo de prueba que cmd nombra tal
+// cual y que no está en el repo de dir, o "".
+func PruebaSinEscribir(dir, cmd string) string {
+	if f := PruebasSinEscribir(dir, cmd); len(f) > 0 {
+		return f[0]
 	}
 	return ""
 }

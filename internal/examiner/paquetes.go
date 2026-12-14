@@ -247,33 +247,40 @@ func suiteCompleta(lenguaje, roomPath, pkg, importPath string, imports, funcs []
 // Es un pronóstico, no una promesa: el examen puede degradar después por
 // razones que solo se ven con la respuesta del modelo en la mano.
 func Examinable(root string, t task.Task, lenguaje string) bool {
+	leng := lenguajeDeTarea(lenguaje, t)
 	if t.ExamenEsqueleto {
-		return t.ExamenVisible != "" && lenguajeDeTarea(lenguaje, t) != ""
+		return t.ExamenVisible != "" && leng != ""
 	}
-	if lenguajeDeTarea(lenguaje, t) == "typescript" || lenguajeDeTarea(lenguaje, t) == "javascript" {
-		v, _ := RutasNode(t)
-		return len(t.Expone) > 0 && v != "" && !slices.Contains(t.TocarSolo, v)
-	}
-	if len(t.Expone) == 0 || lenguajeDeTarea(lenguaje, t) == "" {
+	if leng == "typescript" || leng == "javascript" {
+		if len(t.Expone) == 0 {
+			return false
+		}
+		for _, r := range RutasNombradas(t, lenguaje) {
+			if !slices.Contains(t.TocarSolo, r.Visible) {
+				return true
+			}
+		}
 		return false
 	}
-	if lenguajeDeTarea(lenguaje, t) == "rust" {
-		_, nombre := crateExaminable(root, t.TocarSolo)
-		return nombre != ""
+	if len(t.Expone) == 0 || leng == "" {
+		return false
 	}
-	if lenguajeDeTarea(lenguaje, t) != "go" {
+	if leng == "rust" {
+		for _, r := range Rutas(t, lenguaje) {
+			if _, nombre := crateExaminableDeRuta(root, r.Visible, t.TocarSolo); nombre != "" {
+				return true
+			}
+		}
+		return false
+	}
+	if leng != "go" {
 		return true
 	}
-	dir, pkg := inferDirPkg(t.TocarSolo, root)
-	switch real := paqueteReal(dir); real {
-	case "":
-		if n := paqueteDeExpone(t.Expone); n != "" {
-			pkg = n
+	rs := Rutas(t, lenguaje)
+	for _, r := range rs {
+		if pkg, imp := paqueteGoDeRuta(root, r.Visible, t, len(rs) == 1); pkg != "" && imp != "" {
+			return true
 		}
-	case "main":
-		return false
-	default:
-		pkg = real
 	}
-	return pkg != "" && pkg != "main" && resolveImportPath(root, dir) != ""
+	return false
 }

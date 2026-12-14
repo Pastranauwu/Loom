@@ -104,3 +104,71 @@ func TestBurnBorraElDirectorioYEsIdempotente(t *testing.T) {
 		t.Errorf("Burn dos veces: %v", err)
 	}
 }
+
+func TestWriteYReadMultiplesArchivos(t *testing.T) {
+	root := t.TempDir()
+	s := SuiteOculta{
+		Archivos: []Archivo{
+			{Archivo: "tests/loom_hidden_a.test.js", Content: "test('a', () => {});\n"},
+			{Archivo: "tests/loom_hidden_b.test.js", Content: "test('b', () => {});\n"},
+		},
+		ArchivosVisibles: []Archivo{
+			{Archivo: "tests/a.test.js", Content: "test('va', () => {});\n"},
+			{Archivo: "tests/b.test.js", Content: "test('vb', () => {});\n"},
+		},
+	}
+	if err := Write(root, "T-002", s); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	got, err := Read(root, "T-002")
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if len(got.Ocultas()) != 2 || got.Ocultas()[1].Archivo != "tests/loom_hidden_b.test.js" {
+		t.Fatalf("Ocultas = %+v", got.Ocultas())
+	}
+	if len(got.Visibles()) != 2 || got.Visibles()[1].Archivo != "tests/b.test.js" {
+		t.Fatalf("Visibles = %+v", got.Visibles())
+	}
+
+	// alterar contenido o ruta del segundo archivo invalida el hash
+	p := filepath.Join(Dir(root, "T-002"), fileName)
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mut SuiteOculta
+	if err := json.Unmarshal(raw, &mut); err != nil {
+		t.Fatal(err)
+	}
+	mut.Archivos[1].Content = "alterado"
+	b, _ := json.Marshal(mut)
+	_ = os.WriteFile(p, b, 0o644)
+	if _, err := Read(root, "T-002"); err == nil {
+		t.Error("Read aceptó un segundo archivo alterado")
+	}
+}
+
+func TestOcultasYVisiblesNormalizanUnSoloArchivo(t *testing.T) {
+	root := t.TempDir()
+	s := SuiteOculta{
+		Archivos:         []Archivo{{Archivo: "tests/h.test.js", Content: "h"}},
+		ArchivosVisibles: []Archivo{{Archivo: "tests/v.test.js", Content: "v"}},
+	}
+	if err := Write(root, "T-003", s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(root, "T-003")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Archivo != "tests/h.test.js" || got.Content != "h" {
+		t.Errorf("un solo archivo debe conservar los campos planos: %+v", got)
+	}
+	if len(got.Ocultas()) != 1 || got.Ocultas()[0].Archivo != "tests/h.test.js" {
+		t.Errorf("Ocultas = %+v", got.Ocultas())
+	}
+	if len(got.Visibles()) != 1 || got.Visibles()[0].Archivo != "tests/v.test.js" {
+		t.Errorf("Visibles = %+v", got.Visibles())
+	}
+}

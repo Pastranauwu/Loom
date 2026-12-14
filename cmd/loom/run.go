@@ -1631,6 +1631,8 @@ func progresoIntento(id, modelo string) func(int, string) {
 	}
 	return func(intento int, fase string) {
 		switch fase {
+		case loop.FaseExamen:
+			out.Line(idioma.T("▸ %s  preparando examen ciego"), id)
 		case "agente":
 			out.Line(idioma.T("▸ %s  intento %d · %s trabajando"), id, intento, modelo)
 		case "verificando":
@@ -1688,7 +1690,8 @@ func fasesVivas(root string, ids []string) map[string]tui.FaseRun {
 // ./cmd/algo/...` pasaba sin ejecutar nada, que el bucle ahora corta.
 // Donde sí hay examen, la veda sigue intacta.
 func patronesPruebaTarea(cfg config.Config, root string, t task.Task) []string {
-	if !examiner.Examinable(root, t, config.DetectLanguage(root)) {
+	detectado := config.DetectLanguage(root)
+	if !examiner.Examinable(root, t, detectado) {
 		return []string{}
 	}
 	if t.ExamenEsqueleto {
@@ -1699,15 +1702,46 @@ func patronesPruebaTarea(cfg config.Config, root string, t task.Task) []string {
 			patrones = config.DefaultTestPatterns()
 		}
 		// Los patrones históricos no incluyen necesariamente *.test.js/tsx.
-		// La ruta exacta del examen sí debe quedar vedada siempre.
-		return append(patrones, t.ExamenVisible)
+		// Todas las rutas del examen quedan vedadas siempre.
+		for _, r := range examiner.Rutas(t, detectado) {
+			if r.Visible != "" && !slices.Contains(patrones, r.Visible) {
+				patrones = append(patrones, r.Visible)
+			}
+			if r.Oculta != "" && !slices.Contains(patrones, r.Oculta) {
+				patrones = append(patrones, r.Oculta)
+			}
+		}
+		return patrones
 	}
-	// TS/JS sin esqueleto: se vedan solo las suites del examinador; el
+	// TS/JS sin esqueleto: se vedan todas las suites del examinador; el
 	// resto de las pruebas del proyecto sigue siendo de quien implementa.
-	if v, o := examiner.RutasNode(t); v != "" {
-		return []string{v, o}
+	leng := examiner.LenguajeDeTarea(detectado, t)
+	if leng == "typescript" || leng == "javascript" {
+		var vedadas []string
+		for _, r := range examiner.RutasNombradas(t, detectado) {
+			if !slices.Contains(t.TocarSolo, r.Visible) {
+				vedadas = append(vedadas, r.Visible, r.Oculta)
+			}
+		}
+		return vedadas
 	}
-	return patronesPrueba(cfg, root)
+	base := patronesPrueba(cfg, root)
+	if len(base) == 0 && examiner.Soportado(leng) {
+		if len(cfg.PatronesPrueba) > 0 {
+			base = append([]string{}, cfg.PatronesPrueba...)
+		} else {
+			base = config.DefaultTestPatterns()
+		}
+	}
+	for _, r := range examiner.Rutas(t, detectado) {
+		if r.Visible != "" && !config.MatchesAny(base, r.Visible) {
+			base = append(base, r.Visible)
+		}
+		if r.Oculta != "" && !config.MatchesAny(base, r.Oculta) {
+			base = append(base, r.Oculta)
+		}
+	}
+	return base
 }
 
 func patronesPrueba(cfg config.Config, root string) []string {

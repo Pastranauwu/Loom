@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Pastranauwu/loom/internal/capturas"
@@ -718,22 +719,59 @@ func FalloDeConjunto(ctx context.Context, dir, rama, base, pruebas string, timeo
 	return falloDe(dir, "integradas", pruebas, salida, crudo)
 }
 
+type resultadoBase struct {
+	crudo string
+	ok    bool
+}
+
+var (
+	fallosBaseMu    sync.Mutex
+	fallosBaseCache = map[string]resultadoBase{}
+)
+
 // mismosFallosQueLaBase corre la suite sobre la base, en el mismo worktree
 // (sus dependencias ya están), y reporta si todo lo que falla en el
 // conjunto ya fallaba ahí. Un proyecto con la suite roja desde antes no
 // podía entregar nunca; lo que el conjunto rompe de nuevo sigue frenando.
 // Sin nombres que comparar no hay veredicto y se frena. rama es la que
-// el worktree tenía y a la que vuelve.
+// el worktree tenía y a la que vuelve. El resultado de un commit base se
+// cachea en memoria para no repetirlo en cada oleada de la corrida.
 func mismosFallosQueLaBase(ctx context.Context, path, rama, base, pruebas string, timeout time.Duration, crudo string) (string, bool) {
 	conjunto := pruebasFallidas(crudo)
 	if len(conjunto) == 0 {
 		return "", false
 	}
-	if _, err := gitRun(path, "checkout", "--quiet", "--detach", base); err != nil {
-		return "", false
+	clave := ""
+	if hash, err := gitRun(path, "rev-parse", "--verify", "--quiet", base); err == nil && strings.TrimSpace(hash) != "" {
+		abs, _ := filepath.Abs(path)
+		clave = abs + "\x00" + strings.TrimSpace(hash) + "\x00" + pruebas
 	}
-	enBase, _, ok := correrPruebasCrudo(ctx, path, pruebas, timeout)
-	if _, err := gitRun(path, "checkout", "--quiet", rama); err != nil || ok {
+	var enBase string
+	var ok bool
+	usadoCache := false
+	if clave != "" {
+		fallosBaseMu.Lock()
+		if prev, existe := fallosBaseCache[clave]; existe {
+			enBase, ok, usadoCache = prev.crudo, prev.ok, true
+		}
+		fallosBaseMu.Unlock()
+	}
+	if !usadoCache {
+		if _, err := gitRun(path, "checkout", "--quiet", "--detach", base); err != nil {
+			return "", false
+		}
+		enBase, _, ok = correrPruebasCrudo(ctx, path, pruebas, timeout)
+		_, errCheckout := gitRun(path, "checkout", "--quiet", rama)
+		if clave != "" && ctx.Err() == nil {
+			fallosBaseMu.Lock()
+			fallosBaseCache[clave] = resultadoBase{crudo: enBase, ok: ok}
+			fallosBaseMu.Unlock()
+		}
+		if errCheckout != nil {
+			return "", false
+		}
+	}
+	if ok {
 		return "", false
 	}
 	previos := pruebasFallidas(enBase)

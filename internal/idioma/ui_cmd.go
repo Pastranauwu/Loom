@@ -228,6 +228,10 @@ var comandos = map[string]string{
 	"· %s · ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas": "· %s · no screenshot reached its screen · visual review skipped · fix screens_script or the screenshots account",
 	"· las capturas de terminal salieron en blanco o iguales en cada ruta · sin revisión visual · ajusta screens_terminal, screens_seed o screens_routes": "· terminal captures came out blank or identical on every route · visual review skipped · adjust screens_terminal, screens_seed or screens_routes",
 	"· las capturas no muestran lo pedido · sin revisión visual · %s":                                                                                     "· the screenshots do not show what was asked · visual review skipped · %s",
+	"· no salió ninguna captura · sin revisión visual":                                                                                                    "· no screenshot came out · visual review skipped",
+	"· el revisor visual falló · sin revisión visual · %s":                                                                                                "· the visual reviewer failed · visual review skipped · %s",
+	"· el revisor visual no dio un veredicto legible · sin revisión visual":                                                                               "· the visual reviewer gave no readable verdict · visual review skipped",
+	"⚠ la app queda sin revisión visual · no frena la entrega · mírala antes de entregar":                                                                 "⚠ the app was not visually reviewed · it does not block shipping · look at it before you ship",
 	"retoque visual": "visual retouch",
 	"· %s · se repara %s y se entrega de nuevo":                                                           "· %s · repairing %s and shipping again",
 	"· no se pudo preparar la rama de integración para la suite · %s · el conjunto se prueba al entregar": "· could not prepare the integration branch for the suite · %s · the set is tested at delivery",
@@ -292,4 +296,7 @@ var comandos = map[string]string{
 	"· %s  %s · incompleta: %s":                                                                      "· %s  %s · incomplete: %s",
 	"uso inválido en %s: %w":                                                                         "invalid usage in %s: %w",
 	"usd = precio de lista informado por el CLI, no cargo de la suscripción · incluye implementación, arquitectura y examinador; otros roles pueden faltar": "usd = list price reported by the CLI, not a subscription charge · includes implementation, architecture and examiner; other roles may be missing",
+	"▸ %s  preparando examen ciego": "▸ %s  preparing blind exam",
+	"pares desbalanceados: %d --visible y %d --hidden · pasa un --hidden por cada --visible": "unbalanced pairs: %d --visible and %d --hidden · pass one --hidden per --visible",
+	"%s espera %d suite(s) (%s) y recibiste %d · pasa un par --visible/--hidden por archivo": "%s expects %d suite(s) (%s) and received %d · pass one --visible/--hidden pair per file",
 }

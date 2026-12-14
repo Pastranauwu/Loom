@@ -142,9 +142,10 @@ En la entrega conjunta (`ship --todas` → `ship.EntregarTodas`) la secuencia so
 3. **Nivel 3 (Funcional):** Corre **después** de la oleada sobre pares verdes sospechosos. Monta la fusión en un worktree temporal y corre los `listo_cuando` de ambas tareas para atrapar el escenario crítico: **dos ramas verdes por separado que rompen al juntarse**.
 
 ## Examinador Ciego y Suite Oculta (`internal/examiner`, `internal/sealed`)
-- Implementado para **Go** y **Python**.
-- Antes de que el agente implemente, un examinador genera pruebas basadas únicamente en la frontera pública (`expone`).
-- El 70% de las pruebas queda visible para el agente en el cuarto; el 30% restante se sella con hash en `.loom/sealed/<id>/` en el repositorio principal y corre solo una vez en la esclusa de salida.
+- Cubre **Go**, **Python**, **Rust** (crates con biblioteca) y, en tareas del esqueleto o con `expone` y pruebas nombradas en `listo_cuando`, **TypeScript/JavaScript**.
+- Antes de que el agente implemente, `examiner.Rutas` deriva un par visible/oculta por cada archivo de prueba que `listo_cuando` nombra (o el par por defecto del lenguaje si no nombra ninguno) y genera las pruebas viendo únicamente la frontera pública (`expone` o firmas y `Casos:` del esqueleto).
+- Todas las visibles aterrizan en un único commit `exam: suite visible` (70% de los casos); todas las ocultas (30% restante) se sellan juntas con hash en `.loom/sealed/<id>/` del repositorio principal y corren una sola vez en la esclusa de salida (`ship`). `loom task seal` acepta varios pares `--visible`/`--hidden` sobre las mismas rutas.
+- Antes del primer intento del constructor, `loop` verifica que toda prueba nombrada en `listo_cuando` exista o esté al alcance del constructor; si falta una prueba vedada, detiene la tarea con cero intentos pagados.
 
 ## Presupuesto y Ventanas Rodantes (`internal/ventanas`, `internal/budget`)
 - Los proveedores de IA tienen límites de gasto en ventanas de 5 horas, semanales y mensuales.

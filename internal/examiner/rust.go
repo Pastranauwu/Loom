@@ -81,16 +81,40 @@ func ArgsCargo(crate, objetivo string, noRun bool) []string {
 	return args
 }
 
+// crateDeRuta obtiene el crate dueño de una prueba visible en <crate>/tests/…,
+// o cae al inferido desde tocar_solo.
+func crateDeRuta(visibleRel string, tocarSolo []string) string {
+	if visibleRel != "" {
+		segs := strings.Split(filepath.ToSlash(visibleRel), "/")
+		for i, s := range segs {
+			if s == "tests" {
+				if i == 0 {
+					return "."
+				}
+				return strings.Join(segs[:i], "/")
+			}
+		}
+	}
+	return crateDeTarea(tocarSolo)
+}
+
 // crateExaminable lee el nombre del crate de la tarea. Vacío cuando no hay
 // examen posible: sin Cargo.toml todavía, o un crate sin biblioteca (una
 // prueba de integración no puede importar un binario, como Go con main).
 func crateExaminable(root string, tocarSolo []string) (crate, nombre string) {
-	crate = crateDeTarea(tocarSolo)
+	return crateExaminableEn(root, crateDeTarea(tocarSolo), tocarSolo)
+}
+
+func crateExaminableDeRuta(root, visibleRel string, tocarSolo []string) (crate, nombre string) {
+	return crateExaminableEn(root, crateDeRuta(visibleRel, tocarSolo), tocarSolo)
+}
+
+func crateExaminableEn(root, crate string, tocarSolo []string) (string, string) {
 	data, err := os.ReadFile(filepath.Join(root, crate, "Cargo.toml"))
 	if err != nil {
 		return crate, ""
 	}
-	nombre = nombreCrate(string(data))
+	nombre := nombreCrate(string(data))
 	if nombre == "" {
 		return crate, ""
 	}

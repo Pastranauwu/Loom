@@ -165,9 +165,10 @@ In the joint delivery (`ship --all` → `ship.EntregarTodas`) the sequence over 
 
 ## Blind examiner and sealed suite (`internal/examiner`, `internal/sealed`)
 
-- Covers Go, Python, Rust (crates with a library) and, for skeleton tasks, TypeScript/JavaScript. A TS/JS task without a skeleton is examined if it has `exposes` and its `done_when` names its test file.
-- Before the agent implements, an examiner generates tests from the public boundary only (`exposes`).
-- 70% of the tests stay visible to the agent in the room; the remaining 30% is sealed with a hash in `.loom/sealed/<id>/` in the main repository and runs only once, at the exit gate.
+- Covers Go, Python, Rust (crates with a library) and, for skeleton tasks, TypeScript/JavaScript. A TS/JS task without a skeleton is examined if it has `exposes` and its `done_when` names its test file(s).
+- Before the agent implements, `examiner.Rutas` derives one visible/hidden pair per test file named by `done_when` (or the language's default pair when none is named) and generates tests from the public boundary only (`exposes` or skeleton signatures and `Cases:`).
+- All visible files land in a single `exam: suite visible` commit (70% of the tests); all hidden files (the remaining 30%) are sealed together with a hash in `.loom/sealed/<id>/` in the main repository and run only once, at the exit gate (`ship`). `loom task seal` accepts repeatable `--visible`/`--hidden` pairs on those same routes.
+- Before the first constructor attempt, `loop` verifies that every test file named in `done_when` either exists or can be created by the constructor; if a forbidden test is missing, the task stops with zero paid attempts.
 
 ## Budget and rolling windows (`internal/ventanas`, `internal/budget`)
 

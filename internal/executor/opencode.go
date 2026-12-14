@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 )
 
 // OpenCode wraps the opencode CLI (https://opencode.ai).
@@ -68,6 +70,54 @@ func (OpenCode) Models(ctx context.Context) ([]string, error) {
 	return modelosDeCLI(ctx, "opencode", "models")
 }
 
+type infoModeloOpenCode struct {
+	Contexto  int
+	Variantes map[string]bool
+}
+
+var (
+	catalogoOpenCodeMu    sync.Mutex
+	catalogoOpenCodeCache = map[string]map[string]infoModeloOpenCode{}
+)
+
+// catalogoModelosOpenCode lee y cachea una vez por ruta de binario la salida
+// de `opencode models --verbose` (ventanas de contexto y variantes de
+// esfuerzo). Compartir el cache evita invocar `models --verbose` de nuevo al
+// resolver `--variant`.
+func catalogoModelosOpenCode(ctx context.Context, tope time.Duration) map[string]infoModeloOpenCode {
+	bin, err := findBinary("opencode")
+	if err != nil {
+		return nil
+	}
+	catalogoOpenCodeMu.Lock()
+	if cat, ok := catalogoOpenCodeCache[bin]; ok {
+		catalogoOpenCodeMu.Unlock()
+		return cat
+	}
+	catalogoOpenCodeMu.Unlock()
+
+	cctx := ctx
+	if cctx == nil {
+		cctx = context.Background()
+	}
+	lim := 5 * time.Second
+	if tope > 0 && tope < lim {
+		lim = tope
+	}
+	cctx, cancel := context.WithTimeout(cctx, lim)
+	defer cancel()
+
+	out, err := exec.CommandContext(cctx, bin, "models", "--verbose").Output()
+	if err != nil {
+		return nil
+	}
+	cat := parseOpenCodeModelos(string(out))
+	catalogoOpenCodeMu.Lock()
+	catalogoOpenCodeCache[bin] = cat
+	catalogoOpenCodeMu.Unlock()
+	return cat
+}
+
 // Ventanas lee la ventana de contexto real de cada modelo desde
 // `opencode models --verbose`. La salida es la id "provider/model" en una
 // línea y, debajo, un objeto JSON con "limit": {"context": N}. Sin esto
@@ -79,30 +129,50 @@ func (OpenCode) Models(ctx context.Context) ([]string, error) {
 // queda vacío y SubVentana cae a la tabla. Es información para decidir,
 // no un oráculo que deba frenar la corrida.
 func (OpenCode) Ventanas(ctx context.Context) map[string]int {
-	bin, err := findBinary("opencode")
-	if err != nil {
+	cat := catalogoModelosOpenCode(ctx, 0)
+	if len(cat) == 0 {
 		return nil
 	}
-	out, err := exec.CommandContext(ctx, bin, "models", "--verbose").Output()
-	if err != nil {
-		return nil
+	ventanas := make(map[string]int, len(cat))
+	for id, info := range cat {
+		if info.Contexto > 0 {
+			ventanas[id] = info.Contexto
+		}
 	}
-	return parseOpenCodeVentanas(string(out))
+	return ventanas
 }
 
-// parseOpenCodeVentanas recorre la salida de `models --verbose`: una id
-// "provider/model" seguida de un objeto JSON. Se queda con limit.context
-// de cada modelo, indexado por su id completo.
+func parseOpenCodeVentanas(salida string) map[string]int {
+	cat := parseOpenCodeModelos(salida)
+	ventanas := make(map[string]int, len(cat))
+	for id, info := range cat {
+		if info.Contexto > 0 {
+			ventanas[id] = info.Contexto
+		}
+	}
+	return ventanas
+}
+
+// parseOpenCodeModelos recorre la salida de `models --verbose`: una id
+// "provider/model" seguida de un objeto JSON. Extrae limit.context y las
+// claves de variants de cada modelo, indexado por su id completo.
 //
 // El bloque se delimita contando llaves, no buscando una línea "{" o "}":
 // los objetos anidados (limit, cost, capabilities) abren con su propia
 // llave en la misma línea ("limit": {), y cortar en la primera "}" daba
 // un JSON truncado y sin ventana.
-func parseOpenCodeVentanas(salida string) map[string]int {
-	ventanas := map[string]int{}
+func parseOpenCodeModelos(salida string) map[string]infoModeloOpenCode {
+	modelos := map[string]infoModeloOpenCode{}
 	var id string
 	var buf strings.Builder
 	profundidad := 0
+	guardar := func() {
+		if info, ok := infoDelJSON(buf.String()); ok {
+			modelos[id] = info
+		}
+		id = ""
+		buf.Reset()
+	}
 	for _, linea := range strings.Split(salida, "\n") {
 		t := strings.TrimSpace(linea)
 		if profundidad == 0 {
@@ -110,45 +180,100 @@ func parseOpenCodeVentanas(salida string) map[string]int {
 				continue
 			}
 			if strings.HasPrefix(t, "{") {
-				// abre el bloque del modelo
 				buf.Reset()
 				buf.WriteString(linea + "\n")
 				profundidad += strings.Count(linea, "{") - strings.Count(linea, "}")
-				if profundidad == 0 && id != "" { // JSON compacto en una línea
-					if n := ventanaDelJSON(buf.String()); n > 0 {
-						ventanas[id] = n
-					}
-					id = ""
+				if profundidad == 0 && id != "" {
+					guardar()
 				}
 				continue
 			}
-			id = t // la id del modelo, antes de su JSON
+			id = t
 			continue
 		}
 		buf.WriteString(linea + "\n")
 		profundidad += strings.Count(linea, "{") - strings.Count(linea, "}")
 		if profundidad == 0 && id != "" {
-			if n := ventanaDelJSON(buf.String()); n > 0 {
-				ventanas[id] = n
-			}
-			id = ""
-			buf.Reset()
+			guardar()
 		}
 	}
-	return ventanas
+	return modelos
 }
 
-// ventanaDelJSON saca limit.context de un bloque JSON de modelo.
-func ventanaDelJSON(bloque string) int {
+func infoDelJSON(bloque string) (infoModeloOpenCode, bool) {
 	var m struct {
 		Limit struct {
 			Context int `json:"context"`
 		} `json:"limit"`
+		Variants map[string]json.RawMessage `json:"variants"`
 	}
 	if json.Unmarshal([]byte(bloque), &m) != nil {
-		return 0
+		return infoModeloOpenCode{}, false
 	}
-	return m.Limit.Context
+	var vars map[string]bool
+	if len(m.Variants) > 0 {
+		vars = make(map[string]bool, len(m.Variants))
+		for k := range m.Variants {
+			vars[k] = true
+		}
+	}
+	if m.Limit.Context <= 0 && len(vars) == 0 {
+		return infoModeloOpenCode{}, false
+	}
+	return infoModeloOpenCode{Contexto: m.Limit.Context, Variantes: vars}, true
+}
+
+// varianteOpenCode adapta el esfuerzo pedido a las variantes que el modelo
+// declara en opencode. DeepSeek, por ejemplo, declara {low, high, max} sin
+// medium: pasar --variant medium hacía que opencode lo ignorara y cayera al
+// razonamiento máximo por defecto en cada turno. Si el catálogo no tiene datos
+// del modelo, devuelve effort sin tocar.
+func varianteOpenCode(ctx context.Context, tope time.Duration, model, effort string) string {
+	if effort == "" || model == "" {
+		return effort
+	}
+	cat := catalogoModelosOpenCode(ctx, tope)
+	if len(cat) == 0 {
+		return effort
+	}
+	info, ok := cat[model]
+	if !ok {
+		base := model
+		if i := strings.LastIndex(model, "/"); i >= 0 {
+			base = model[i+1:]
+		}
+		for id, v := range cat {
+			ultimo := id
+			if i := strings.LastIndex(id, "/"); i >= 0 {
+				ultimo = id[i+1:]
+			}
+			if ultimo == base {
+				info, ok = v, true
+				break
+			}
+		}
+	}
+	if !ok || len(info.Variantes) == 0 {
+		return effort
+	}
+	if info.Variantes[effort] {
+		return effort
+	}
+	var suplentes []string
+	switch effort {
+	case "medium":
+		suplentes = []string{"low", "minimal"}
+	case "low":
+		suplentes = []string{"minimal"}
+	case "high":
+		suplentes = []string{"max", "medium"}
+	}
+	for _, s := range suplentes {
+		if info.Variantes[s] {
+			return s
+		}
+	}
+	return ""
 }
 
 func (e OpenCode) Run(ctx context.Context, req Request) (Result, error) {
@@ -162,10 +287,11 @@ func (e OpenCode) Run(ctx context.Context, req Request) (Result, error) {
 	}
 	// Sin --variant deepseek razona con su esfuerzo por defecto en cada
 	// turno: medido con el prompt real del revisor en flash, low tardó
-	// 32 s y 5k tokens razonando; sin variante, 96 s y 15k. Una variante
-	// que el modelo no define (deepseek no tiene medium) cae a su default.
-	if req.Effort != "" {
-		args = append(args, "--variant", req.Effort)
+	// 32 s y 5k tokens razonando; sin variante, 96 s y 15k. Si el modelo
+	// no define la variante pedida (deepseek no tiene medium), se adapta a
+	// la más cercana inferior del catálogo para no caer al máximo.
+	if variante := varianteOpenCode(ctx, req.Timeout, model, req.Effort); variante != "" {
+		args = append(args, "--variant", variante)
 	}
 	if req.Sesion != "" {
 		args = append(args, "--session", req.Sesion)

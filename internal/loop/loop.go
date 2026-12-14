@@ -7,6 +7,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -279,12 +280,17 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	o.Env = append(append([]string(nil), o.Env...), room.Entorno(o.Room.Path)...)
 	// la prueba que listo_cuando nombra y ya estaba cuando arrancó la
 	// tarea es el oráculo que alguien más escribió (el esqueleto, el
-	// humano): se protege como ruta de prueba y no se examina encima.
-	if fijas := pruebasFijas(o.Room, o.Base, o.Task); len(fijas) > 0 {
-		o.Examinador = nil
+	// humano): se protege como ruta de prueba. Solo anula al examinador si
+	// no falta ninguna otra prueba nombrada en listo_cuando.
+	sinVedaInicial := o.PatronesPrueba != nil && len(o.PatronesPrueba) == 0
+	fijas := pruebasFijas(o.Room, o.Base, o.Task)
+	if len(fijas) > 0 {
+		if len(task.PruebasSinEscribir(o.Room.Path, o.Task.ListoCuando)) == 0 {
+			o.Examinador = nil
+		}
 		o.PatronesPrueba = append(append([]string{}, o.PatronesPrueba...), fijas...)
 	}
-	if len(o.PatronesPrueba) == 0 {
+	if sinVedaInicial {
 		o.Task.TocarSolo = conPruebasPropias(o.Task)
 	}
 	if o.PatronesPrueba == nil {
@@ -414,8 +420,9 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	// examinador automático: el usuario ya pagó esas pruebas y volver a
 	// generarlas las pisaría.
 	var fallaExamen string
-	var liberada, sinExamen bool
+	var liberada, sinExamen, examinada bool
 	if sealed.Exists(o.Root, o.Task.ID) {
+		examinada = true
 		suiteManualEnCuarto(o.Root, o.Task.ID, o.Room.Path)
 	} else if o.Examinador != nil {
 		avisar(1, FaseExamen)
@@ -425,7 +432,10 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		// era imposible de depurar sin volver a correrla.
 		// hayExamen: la prueba visible es del examinador. Puede venir
 		// con error (la oculta no se pudo sellar) y sigue valiendo.
+		inicioExamen := time.Now()
 		hayExamen, err := o.Examinador.Run(ctx, o.Room.Path)
+		state.Etapa(o.Root, o.Task.ID, "examen", inicioExamen)
+		examinada = hayExamen
 		if err != nil {
 			fallaExamen = err.Error()
 			guardarExamen(o.Root, o.Task.ID, err)
@@ -436,12 +446,27 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		if !hayExamen {
 			// Una suite que no se pudo generar no debe dejar a la tarea
 			// imposible, en ningún lenguaje: el implementador recupera
-			// sus pruebas.
-			sinExamen = len(o.PatronesPrueba) > 0
-			o.PatronesPrueba = []string{}
+			// sus pruebas (salvo las fijas que ya traía la base).
+			sinExamen = len(o.PatronesPrueba) > len(fijas)
+			o.PatronesPrueba = append([]string{}, fijas...)
 			o.Task.TocarSolo = conPruebasPropias(o.Task)
 			if o.Task.ExamenVisible != "" {
 				o.Task.TocarSolo = append(o.Task.TocarSolo, o.Task.ExamenVisible)
+			}
+		}
+		// Si el examinador publicó una suite parcial y dejó otra prueba de
+		// listo_cuando sin escribir y vedada, no sirve correr el pre-flight
+		// ni gastar intentos del constructor contra una pared estructural.
+		if hayExamen {
+			if inalcanzables := pruebasInalcanzables(o.Room.Path, o.Task.ListoCuando, o.Task.TocarSolo, o.PatronesPrueba); len(inalcanzables) > 0 {
+				motivo := fmt.Sprintf(
+					idioma.T("faltan pruebas de listo_cuando que el implementador tiene vedadas (%s) · relanza con loom run --retry %s o séllalas a mano con loom task seal %s"),
+					strings.Join(inalcanzables, ", "), o.Task.ID, o.Task.ID,
+				)
+				if fallaExamen != "" {
+					motivo += " · " + fallaExamen
+				}
+				return Outcome{Intentos: 0, UltimoError: motivo, Pregunta: motivo, NoEscalar: true}, nil
 			}
 		}
 		// Una suite que el implementador no puede tocar y que no llega al
@@ -453,7 +478,8 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 				salida, code := runPrueba(ctx, o.Room.Path, o.Task.ListoCuando, o.PruebaTimeout, o.Env, o.Task.Red)
 				if motivo := suiteSinAlcance(o.Task, salida, code); motivo != "" {
 					liberada = true
-					o.PatronesPrueba = []string{}
+					examinada = false
+					o.PatronesPrueba = append([]string{}, fijas...)
 					o.Task.TocarSolo = append(conPruebasPropias(o.Task), suite...)
 					_ = sealed.Burn(o.Root, o.Task.ID)
 					fallaExamen = "the examiner's suite (" + strings.Join(suite, ", ") + ") " + motivo + ". It is yours now: fix or rewrite it from the contract and make it pass.\n" + ultimasLineas(salida, 40, 1500)
@@ -463,10 +489,29 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		}
 	}
 
+	if inalcanzables := pruebasInalcanzables(o.Room.Path, o.Task.ListoCuando, o.Task.TocarSolo, o.PatronesPrueba); len(inalcanzables) > 0 {
+		var motivo string
+		if examinada {
+			motivo = fmt.Sprintf(
+				idioma.T("faltan pruebas de listo_cuando que el implementador tiene vedadas (%s) · relanza con loom run --retry %s o séllalas a mano con loom task seal %s"),
+				strings.Join(inalcanzables, ", "), o.Task.ID, o.Task.ID,
+			)
+			if fallaExamen != "" {
+				motivo += " · " + fallaExamen
+			}
+		} else {
+			motivo = fmt.Sprintf(
+				idioma.T("faltan pruebas de listo_cuando fuera del alcance del implementador (%s) · agrégalas a tocar_solo en %s, relanza el examen con loom run --retry %s o séllalas con loom task seal %s"),
+				strings.Join(inalcanzables, ", "), o.Task.ID, o.Task.ID, o.Task.ID,
+			)
+		}
+		return Outcome{Intentos: 0, UltimoError: motivo, Pregunta: motivo, NoEscalar: true}, nil
+	}
+
 	var prevErr string
 	if liberada {
 		prevErr = fallaExamen
-	} else if o.Task.ExamenEsqueleto && len(o.PatronesPrueba) == 0 {
+	} else if o.Task.ExamenEsqueleto && len(o.PatronesPrueba) == len(fijas) {
 		prevErr = "The blind exam could not be prepared. Write the test in " + o.Task.ExamenVisible + " from Cases: and make it pass. " + fallaExamen
 	} else if sinExamen {
 		prevErr = "The blind exam could not be prepared. Write the tests yourself from the contract and make done_when pass. " + fallaExamen
@@ -477,7 +522,11 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	// retomar la conversación de una corrida anterior: el agente ya leyó el
 	// repo y tiene el contrato. Solo se retoma si el CLI la continúa y la
 	// sesión no está por encima del umbral de contexto.
-	sesion, ultimoTurno = o.SesionInicial, o.UltimoTurnoInicial
+	// Con el contrato editado desde que esa sesión lo leyó va el prompt
+	// entero: el corto no lo trae y el agente seguía con el alcance viejo.
+	if !contratoEditado(o.Root, o.Task.ID).After(inicioDeSesion(previos)) {
+		sesion, ultimoTurno = o.SesionInicial, o.UltimoTurnoInicial
+	}
 	infra := 0 // repeticiones por fallo del proveedor, que no gastan intento
 	for intento := 1; intento <= limite; intento++ {
 		inicio := time.Now().UTC()
@@ -492,7 +541,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			antes = h
 		}
 
-		completo := promptPara(o.Task, o.Interfaces, o.Constitucion, o.Skills, o.SkillsContenido, prevErr, len(o.PatronesPrueba) == 0) + alcancePara(o.Room.Path)
+		completo := promptPara(o.Task, o.Interfaces, o.Constitucion, o.Skills, o.SkillsContenido, prevErr, len(o.PatronesPrueba) == len(fijas)) + alcancePara(o.Room.Path)
 		req := Request{
 			RoomPath:     o.Room.Path,
 			Prompt:       completo,
@@ -581,7 +630,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 				if f := task.PruebaSinEscribir(o.Room.Path, o.Task.ListoCuando); f != "" {
 					uno := 1
 					code = &uno
-					salida = "done_when passed without this task's test: " + f + " does not exist. Write it with the contract cases; the command's other tests already passed before your change."
+					salida = mensajePruebaSinEscribir(f, examinada || len(o.PatronesPrueba) > len(fijas))
 				} else if s := stubsPendientes(o.Room.Path, o.Task.TocarSolo); len(s) > 0 {
 					uno := 1
 					code = &uno
@@ -901,6 +950,17 @@ func contratoEditado(root, id string) time.Time {
 	return info.ModTime()
 }
 
+// inicioDeSesion es cuándo arrancó la conversación del último intento:
+// los reanudados la heredan de uno anterior. Cero si no hay intentos.
+func inicioDeSesion(previos []Attempt) time.Time {
+	for i := len(previos) - 1; i >= 0; i-- {
+		if !previos[i].Reanudado || i == 0 {
+			return previos[i].Inicio
+		}
+	}
+	return time.Time{}
+}
+
 // suiteManualEnCuarto copia al cuarto la suite visible que el usuario
 // selló con `loom task seal`. Aterriza en la misma ruta que usaría el
 // examinador automático, así que de acá para abajo nadie distingue el
@@ -908,21 +968,90 @@ func contratoEditado(root, id string) time.Time {
 // corre sin suite visible, pero nunca se lo frena.
 func suiteManualEnCuarto(root, id, roomPath string) {
 	s, err := sealed.Read(root, id)
-	if err != nil || s.Visible == "" || s.ArchivoVisible == "" {
+	if err != nil {
 		return
 	}
-	abs := filepath.Join(roomPath, filepath.FromSlash(s.ArchivoVisible))
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+	visibles := s.Visibles()
+	if len(visibles) == 0 {
 		return
 	}
-	if err := os.WriteFile(abs, []byte(s.Visible), 0o644); err != nil {
+	var rels []string
+	for _, v := range visibles {
+		if v.Archivo == "" || v.Content == "" {
+			continue
+		}
+		abs := filepath.Join(roomPath, filepath.FromSlash(v.Archivo))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			return
+		}
+		if err := os.WriteFile(abs, []byte(v.Content), 0o644); err != nil {
+			return
+		}
+		rels = append(rels, v.Archivo)
+	}
+	if len(rels) == 0 {
 		return
 	}
-	// commitear o revertFueraDeAlcance la borra en el primer
+	// commitear en un solo commit o revertFueraDeAlcance las borra en el primer
 	// intento: git status lista lo que cambió, no lo ya commiteado.
-	_, _ = gitRun(roomPath, "add", s.ArchivoVisible)
+	_, _ = gitRun(roomPath, append([]string{"add", "--"}, rels...)...)
 	_, _ = gitRun(roomPath, "-c", "user.name=loom", "-c", "user.email=loom@local",
 		"commit", "-m", "exam: suite visible sellada a mano")
+}
+
+func mensajePruebaSinEscribir(archivo string, examinada bool) string {
+	if examinada {
+		return "done_when passed without " + archivo + ": the examiner's suite is incomplete and test paths are forbidden in examined mode, so you cannot write this file."
+	}
+	return "done_when passed without this task's test: " + archivo + " does not exist. Write it with the contract cases; the command's other tests already passed before your change."
+}
+
+// pruebasInalcanzables devuelve los archivos de prueba que listo_cuando nombra,
+// no existen en el cuarto y el constructor tampoco puede crear porque caen
+// fuera de tocar_solo o en rutas de prueba vedadas.
+func pruebasInalcanzables(roomPath, listoCuando string, tocarSolo, patrones []string) []string {
+	faltan := task.PruebasSinEscribir(roomPath, listoCuando)
+	if len(faltan) == 0 {
+		return nil
+	}
+	cd := ""
+	if f := strings.Fields(listoCuando); len(f) > 2 && f[0] == "cd" && f[2] == "&&" {
+		cd = f[1]
+	}
+	var out []string
+	for _, f := range faltan {
+		if !constructorPuedeCrear(f, cd, tocarSolo, patrones) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func constructorPuedeCrear(f, cd string, tocarSolo, patrones []string) bool {
+	var cands []string
+	for _, lista := range [][]string{tocarSolo, patrones} {
+		for _, p := range lista {
+			p = filepath.ToSlash(p)
+			if strings.ContainsAny(p, "*?[") {
+				continue
+			}
+			if p == f || strings.HasSuffix(p, "/"+f) {
+				cands = append(cands, p)
+			}
+		}
+	}
+	if cd != "" {
+		cands = append(cands, filepath.ToSlash(path.Clean(path.Join(cd, f))))
+	}
+	if len(cands) == 0 {
+		cands = []string{f}
+	}
+	for _, c := range cands {
+		if enAlcance(c, tocarSolo) && !esPrueba(c, patrones) {
+			return true
+		}
+	}
+	return false
 }
 
 // commitWip guarda el punto de restauración interno: un commit `wip:` en
