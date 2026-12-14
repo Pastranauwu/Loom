@@ -392,9 +392,9 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 			// le creyó al código dos veces seguidas
 			if len(problemas) == 0 && len(res.Tareas) == 0 && len(antes) > 0 {
 				if rv := revisorVisualPara(root, cfg, ex); rv != nil {
-					cumple, cambios, tk := rv.juzgar(ctx, r.Path, antes, pedido)
+					v, cambios, tk := rv.juzgar(ctx, r.Path, antes, pedido)
 					reg.Registrar(rv.ex.Name(), tk.Gasto())
-					if !cumple {
+					if v == visualConCambios {
 						problemas = append(problemas, "dijiste que no hay nada que cambiar, pero una revisión de las capturas actuales (son del código de ahora) dice que no cumple el pedido:\n"+cambios)
 					}
 				}

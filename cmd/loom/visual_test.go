@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -121,5 +124,39 @@ func TestGastoVisualSuma(t *testing.T) {
 	}
 	if _, ok := gastoVisual(filepath.Join(dir, "no")); ok {
 		t.Fatal("sin archivo no hay fila")
+	}
+}
+
+type visualFalso struct {
+	executor.Executor
+	texto string
+	err   error
+}
+
+func (v visualFalso) Run(context.Context, executor.Request) (executor.Result, error) {
+	return executor.Result{Text: v.texto}, v.err
+}
+
+// Sin juicio no es conforme: la entrega decía que la pantalla estaba bien
+// cuando nadie la había visto.
+func TestJuzgarSeparaSinJuicioDeConforme(t *testing.T) {
+	foto := []string{"x/a.png"}
+	for nombre, c := range map[string]struct {
+		fotos  []string
+		ex     visualFalso
+		quiero veredictoVisual
+	}{
+		"sin capturas":       {nil, visualFalso{texto: `{"complies": true}`}, visualSinJuicio},
+		"ejecutor caído":     {foto, visualFalso{err: errors.New("sin saldo")}, visualSinJuicio},
+		"respuesta ilegible": {foto, visualFalso{texto: "no pude"}, visualSinJuicio},
+		"no llegó a lo pedido": {foto, visualFalso{texto: `{"complies": false, "unverifiable": true, "changes": ["x"]}`},
+			visualSinJuicio},
+		"conforme":    {foto, visualFalso{texto: `{"complies": true}`}, visualConforme},
+		"con cambios": {foto, visualFalso{texto: `{"complies": false, "changes": ["x"]}`}, visualConCambios},
+	} {
+		rv := &revisorVisual{ex: c.ex}
+		if v, _, _ := rv.juzgar(context.Background(), "", c.fotos, "algo"); v != c.quiero {
+			t.Errorf("%s: veredicto = %v, quiero %v", nombre, v, c.quiero)
+		}
 	}
 }

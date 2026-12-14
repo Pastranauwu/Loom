@@ -94,9 +94,19 @@ func veImagenes(modelo, cli string) bool {
 	return false
 }
 
+// veredictoVisual separa "nadie juzgó" de "conforme": los dos dejan
+// seguir, pero solo uno puede decir que la pantalla se vio.
+type veredictoVisual int
+
+const (
+	visualSinJuicio veredictoVisual = iota
+	visualConforme
+	visualConCambios
+)
+
 // revisar levanta la app de dir en puerto, la captura en outDir y la
 // juzga contra pide.
-func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, outDir, pide string) (bool, string, loop.Tokens) {
+func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, outDir, pide string) (veredictoVisual, string, loop.Tokens) {
 	if r.pantallas.EsTerminal() {
 		// texto: barato, se ve todo; una pantalla igual a la inicial dice
 		// que la tecla no hizo nada, y eso el revisor lo debe ver
@@ -105,7 +115,7 @@ func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, out
 			// juzgar una pantalla vacía o la misma en cada ruta reabría la
 			// tarea por algo que el agente no puede arreglar: falla el arranque
 			out.Line(idioma.T("· las capturas de terminal salieron en blanco o iguales en cada ruta · sin revisión visual · ajusta screens_terminal, screens_seed o screens_routes"))
-			return true, "", loop.Tokens{}
+			return visualSinJuicio, "", loop.Tokens{}
 		}
 		return r.juzgar(ctx, dir, fotos, pide)
 	}
@@ -117,7 +127,7 @@ func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, out
 		// juzgar el login como si fuera la pantalla pedida es un rechazo
 		// que ningún agente puede resolver: falla el entorno
 		out.Line(idioma.T("· ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas"))
-		return true, "", loop.Tokens{}
+		return visualSinJuicio, "", loop.Tokens{}
 	}
 	fotos := capturas.Elegir(todas, r.pantallas.Tope())
 	if len(fotos) < len(todas) {
@@ -188,33 +198,41 @@ func soloLogin(unicas, repetidas []string) bool {
 }
 
 // juzgar le muestra las capturas a un modelo que ve imágenes y le pide
-// un veredicto contra lo pedido. Sin capturas o sin respuesta, aprueba.
-func (r *revisorVisual) juzgar(ctx context.Context, dir string, fotos []string, pide string) (bool, string, loop.Tokens) {
+// un veredicto contra lo pedido. Sin capturas o sin respuesta no hay juicio:
+// se avisa y quien llama sigue.
+func (r *revisorVisual) juzgar(ctx context.Context, dir string, fotos []string, pide string) (veredictoVisual, string, loop.Tokens) {
 	if len(fotos) == 0 {
-		return true, "", loop.Tokens{}
+		out.Line(idioma.T("· no salió ninguna captura · sin revisión visual"))
+		return visualSinJuicio, "", loop.Tokens{}
 	}
 	res, err := r.ex.Run(ctx, executor.Request{
 		Rol:      executor.RolVisual,
 		RoomPath: dir,
 		Prompt:   promptVisual(pide, fotos),
 		Model:    r.modelo,
+		Effort:   "low",
 		Timeout:  5 * time.Minute,
 	})
 	tk := tokensDe(res.Tokens)
 	if err != nil {
-		return true, "", tk
+		out.Line(idioma.T("· el revisor visual falló · sin revisión visual · %s"), err)
+		return visualSinJuicio, "", tk
 	}
 	cumple, cambios, ciego, ok := parseVisual(res.Text)
 	if ciego {
 		// la captura no llegó a lo pedido: pedir código por eso metía
 		// cambios a ciegas en la tarea reabierta
 		out.Line(idioma.T("· las capturas no muestran lo pedido · sin revisión visual · %s"), strings.Join(cambios, " · "))
-		return true, "", tk
+		return visualSinJuicio, "", tk
 	}
-	if !ok || cumple {
-		return true, "", tk
+	if !ok {
+		out.Line(idioma.T("· el revisor visual no dio un veredicto legible · sin revisión visual"))
+		return visualSinJuicio, "", tk
 	}
-	return false, strings.Join(cambios, "\n") + "\n(capturas en " + filepath.Dir(fotos[0]) + ")", tk
+	if cumple {
+		return visualConforme, "", tk
+	}
+	return visualConCambios, strings.Join(cambios, "\n") + "\n(capturas en " + filepath.Dir(fotos[0]) + ")", tk
 }
 
 func promptVisual(pide string, fotos []string) string {
@@ -370,10 +388,10 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 		anotarGastoVisual(salida, tk)
 	}
 	out.Line(idioma.T("· revisión visual de la app integrada"))
-	ok, cambios, tk := rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-1"), pide)
+	v, cambios, tk := rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-1"), pide)
 	gastar(rv.ex, tk)
-	if ok {
-		out.Line(idioma.T("✓ revisión visual conforme"))
+	if v != visualConCambios {
+		cerrarVisual(v, idioma.T("✓ revisión visual conforme"))
 		return nil
 	}
 	if !conIntegra || strings.Contains(diseno.Notas, marcaVisual) {
@@ -398,14 +416,22 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 		pendienteVisual(salida, cambios)
 		return &r
 	}
-	ok, cambios, tk = rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-2"), pide)
+	v, cambios, tk = rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-2"), pide)
 	gastar(rv.ex, tk)
-	if ok {
-		out.Line(idioma.T("✓ revisión visual conforme tras corregir %s"), diseno.ID)
+	if v != visualConCambios {
+		cerrarVisual(v, fmt.Sprintf(idioma.T("✓ revisión visual conforme tras corregir %s"), diseno.ID))
 		return &r
 	}
 	pendienteVisual(salida, cambios)
 	return &r
+}
+
+// cerrarVisual solo imprime conforme si alguien juzgó las capturas.
+func cerrarVisual(v veredictoVisual, conforme string) {
+	if v != visualConforme {
+		conforme = idioma.T("⚠ la app queda sin revisión visual · no frena la entrega · mírala antes de entregar")
+	}
+	out.Line("%s", conforme)
 }
 
 // pendienteVisual deja la crítica que nadie resolvió para el humano.
