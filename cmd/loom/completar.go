@@ -163,7 +163,7 @@ func planearRequirements(root string, s *spec.Spec) error {
 	}
 	if cfg, err := config.Load(root); err == nil {
 		_, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
-		if cambioChico(cfg, len(s.Previos) > 0, errArq == nil, d) {
+		if cambioChico(cfg, errArq == nil, d) {
 			err := planearDirecto(root, cfg, s, pedido.String(), d)
 			if err == nil {
 				return nil
@@ -178,14 +178,15 @@ func planearRequirements(root string, s *spec.Spec) error {
 // planean sin arquitecto sobre un proyecto que ya tiene arquitectura.
 const cambiosChicos = 2
 
-// cambioChico decide la vía corta: plan previo, ARCHITECTURE.md en la
-// base, 1 o 2 requerimientos nuevos o cambiados y ninguno retirado. El
+// cambioChico decide la vía corta: ARCHITECTURE.md en la base, 1 o 2 requerimientos nuevos o cambiados y ninguno retirado. El
 // arquitecto abre un cuarto, toma capturas, corre la suite en la base y
 // verifica en rondas: para un cambio así costaba más que la tarea misma.
-// arquitecto_economico: false la apaga junto con el modelo medio.
-func cambioChico(cfg config.Config, hayPlan, hayArquitectura bool, d delta) bool {
+// arquitecto_economico: false la apaga junto con el modelo medio. No
+// exige plan previo: archive lo borra, y un spec nuevo de 1 o 2
+// requerimientos sobre código con arquitectura es igual de chico.
+func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
 	n := len(d.nuevos) + len(d.cambiados)
-	return cfg.ArquitectoEconomico && hayPlan && hayArquitectura && n >= 1 && n <= cambiosChicos && len(d.retirados) == 0
+	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && n <= cambiosChicos && len(d.retirados) == 0
 }
 
 // planearDirecto pide al planificador, con el modelo medio, las tareas
