@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -343,7 +344,13 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 	// error es la causa de que se pare: va en rojo y con dos líneas
 	var avance []string
 	w := max(m.ancho, 20)
-	for i, l := range leerAvance(m.root, 3) {
+	lineas := leerAvance(m.root, 3)
+	// la última línea dice cuánto lleva: pnpm o pip pasan minutos sin
+	// escribir y su "0s ·" parecía colgado
+	if fi, err := os.Stat(rutaAvance(m.root)); err == nil && len(lineas) > 1 && time.Since(fi.ModTime()) >= 5*time.Second {
+		lineas[len(lineas)-1] += " · " + idioma.T("lleva") + " " + Duracion(time.Since(fi.ModTime()))
+	}
+	for i, l := range lineas {
 		switch {
 		case i == 0:
 			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(cortarCeldas(l, w)))
