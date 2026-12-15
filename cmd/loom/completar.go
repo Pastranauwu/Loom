@@ -161,6 +161,7 @@ func planearRequirements(root string, s *spec.Spec) error {
 	if len(s.Previos) > 0 && cambios == 1 && len(d.retirados) == 0 {
 		out.Line(idioma.T("· un solo cambio sobre lo ya hecho · si son pocas líneas, loom_patch lo aplica desde loom ide sin arquitecto ni agentes (ctrl+c para cancelar)"))
 	}
+	out.Line(idioma.T("· vía del plan: %s"), viaPlan(root, s))
 	if cfg, err := config.Load(root); err == nil {
 		_, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
 		if cambioChico(cfg, errArq == nil, d) {

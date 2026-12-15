@@ -284,7 +284,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
-		quick("loom_apply_dry_run", "Validate a spec (format, ids, rules) without planning or writing anything; it does not show tasks. Use loom_apply to get them.", map[string]string{"file": "string:spec path (defaults to loom.spec.yml)"},
+		quick("loom_apply_dry_run", "Validate a spec (format, ids, rules) without planning or writing anything, and show the plan route (small change or architect, and why); it does not show tasks. Use loom_apply to get them.", map[string]string{"file": "string:spec path (defaults to loom.spec.yml)"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"apply", "--dry-run", "--json"}
 				if f := str(a, "file"); f != "" {
