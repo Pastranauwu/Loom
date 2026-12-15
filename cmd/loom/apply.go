@@ -172,6 +172,9 @@ func aplicarSpec(root string, s spec.Spec, origen string, runImmediately, dryRun
 		if dryRun {
 			// en seco no se gastan tokens: se marca lo que completará la IA
 			out.Line(idioma.T("· %d tareas sin contrato completo · el planificador las completa al aplicar"), n)
+			if len(s.Tasks) == 0 {
+				out.Line(idioma.T("· vía del plan: %s"), viaPlan(root, &s))
+			}
 			for i := range s.Tasks {
 				if strings.TrimSpace(s.Tasks[i].ListoCuando) == "" {
 					s.Tasks[i].ListoCuando = "(lo completa el planificador)"

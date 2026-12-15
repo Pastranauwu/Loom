@@ -188,6 +188,13 @@ const textoChico = 1500
 // cambio así costaba más que la tarea misma. arquitecto_economico: false
 // la apaga. No exige plan previo: archive lo borra.
 func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
+	n, largo := largoCambio(d)
+	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && largo <= textoChico && len(d.retirados) == 0
+}
+
+// largoCambio cuenta los requerimientos nuevos o cambiados que no son
+// supuestos y la suma de su texto en caracteres.
+func largoCambio(d delta) (n, largo int) {
 	var textos []string
 	for _, r := range d.nuevos {
 		textos = append(textos, r.Texto)
@@ -195,7 +202,6 @@ func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
 	for _, c := range d.cambiados {
 		textos = append(textos, c.ahora.Texto)
 	}
-	n, largo := 0, 0
 	for _, t := range textos {
 		if supuesto(t) {
 			continue
@@ -203,7 +209,34 @@ func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
 		n++
 		largo += len([]rune(t))
 	}
-	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && largo <= textoChico && len(d.retirados) == 0
+	return n, largo
+}
+
+// viaPlan dice, sin gastar tokens, qué camino tomaría el plan del spec:
+// lo imprime apply --dry-run para ver la decisión antes de pagarla.
+func viaPlan(root string, s *spec.Spec) string {
+	d := deltaRequirements(reqsDe(s.Previos, s.PreviosIDs), reqsDe(s.Requirements, s.IDs()))
+	n, largo := largoCambio(d)
+	cfg, err := config.Load(root)
+	if err != nil {
+		return fmt.Sprintf(idioma.T("arquitecto · sin config: %v"), err)
+	}
+	_, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
+	if cambioChico(cfg, errArq == nil, d) {
+		return fmt.Sprintf(idioma.T("cambio chico sin arquitecto · %d requerimientos, %d de %d caracteres"), n, largo, textoChico)
+	}
+	motivo := fmt.Sprintf(idioma.T("%d requerimientos, %d de %d caracteres"), n, largo, textoChico)
+	switch {
+	case !cfg.ArquitectoEconomico:
+		motivo = idioma.T("arquitecto_economico apagado")
+	case errArq != nil:
+		motivo = fmt.Sprintf(idioma.T("la base no tiene %s"), esqueleto.Documento)
+	case len(d.retirados) > 0:
+		motivo = fmt.Sprintf(idioma.T("%d requerimientos quitados"), len(d.retirados))
+	case n == 0:
+		motivo = idioma.T("solo supuestos o sin requerimientos nuevos")
+	}
+	return idioma.T("arquitecto · ") + motivo
 }
 
 // supuesto dice si un requerimiento es una decisión por defecto que el

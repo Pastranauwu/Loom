@@ -4,6 +4,7 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- `apply --dry-run` dice a qué vía iría el plan (cambio chico o arquitecto) y por qué, sin gastar tokens (`viaPlan`).
 - **El veredicto visual queda escrito (`runs/_visual/veredicto.json`):** conforme, cambios o sin_juicio con su motivo. Si nadie juzgó las pantallas o siguen pidiendo cambios, lo avisan `loom_status` al terminar la corrida y `loom ship`.
 - **El revisor visual tiene respaldo (`respaldoVisual`):** si falla (sin saldo, caído), reintenta una vez con otro peso que vea imágenes.
 - **`loom doctor` muestra la versión de loom y el modelo del revisor visual con su respaldo.**

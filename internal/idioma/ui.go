@@ -16,6 +16,15 @@ func T(es string) string {
 // textos maps each Spanish UI text to its English version. Keep the printf
 // verbs in the same order.
 var textos = map[string]string{
+	"· vía del plan: %s":          "· plan route: %s",
+	"arquitecto · sin config: %v": "architect · no config: %v",
+	"cambio chico sin arquitecto · %d requerimientos, %d de %d caracteres": "small change without architect · %d requirements, %d of %d characters",
+	"%d requerimientos, %d de %d caracteres":                               "%d requirements, %d of %d characters",
+	"arquitecto_economico apagado":                                         "arquitecto_economico off",
+	"la base no tiene %s":                                                  "the base has no %s",
+	"%d requerimientos quitados":                                           "%d requirements removed",
+	"solo supuestos o sin requerimientos nuevos":                           "only assumptions or no new requirements",
+	"arquitecto · ":                                                        "architect · ",
 	"%d intentos pagados sin verde, contando ediciones del contrato · la tarea necesita una decisión del humano: dividirla, cambiar el spec o quitarla": "%d paid attempts without green, counting contract edits · the task needs a human decision: split it, change the spec or remove it",
 	"· el arquitecto no dio su resumen · sigue sin consulta": "· the architect gave no summary · continuing without the check-in",
 	"· el arquitecto hará: %s":                               "· the architect will build: %s",
