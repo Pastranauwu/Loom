@@ -919,6 +919,16 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			return Outcome{Intentos: intento, UltimoError: resumenFallo(o.Task.ListoCuando, code, salida), Pregunta: motivo, Consulta: q, NoEscalar: true}, nil
 		}
 
+		// el agente editó una prueba que ya estaba antes de la tarea y el
+		// rojo sale de ella: el cambio la contradice y solo quien planea
+		// puede declararla obsoleta. Repetir paga el mismo choque.
+		if code != nil && *code != 0 && agentErr == nil {
+			if viejas := pruebasViejasRojas(o, desde, revertidos, salida); len(viejas) > 0 {
+				motivo := fmt.Sprintf(idioma.T("la prueba que ya existía %s falla y el agente intentó cambiarla fuera de su alcance · si el cambio la deja obsoleta, agrega su ruta exacta a tocar_solo y Obsoleto: en las notas; si no, el código debe respetarla"), strings.Join(viejas, ", "))
+				return Outcome{Intentos: intento, UltimoError: resumenFallo(o.Task.ListoCuando, code, salida), Pregunta: motivo + dichoPorElAgente(res.Text), NoEscalar: true}, nil
+			}
+		}
+
 		// un intento que no dejó nada dentro del alcance deja el código
 		// igual que el anterior: repetir da el mismo rojo. No se compara
 		// la salida, que cambia por tiempos (vitest) aunque nada cambie.
@@ -1279,6 +1289,26 @@ func pruebasFijas(r room.Room, base string, t task.Task) []string {
 		}
 	}
 	return fijas
+}
+
+// pruebasViejasRojas son las pruebas revertidas que ya existían en el
+// commit de arranque, no son del examinador y el rojo nombra.
+func pruebasViejasRojas(o Options, desde string, revertidos []string, salida string) []string {
+	if len(revertidos) == 0 {
+		return nil
+	}
+	patrones := append(pruebasConocidas(), o.PatronesPrueba...)
+	examen := suiteDelExamen(o.Room.Path)
+	var out []string
+	for _, f := range revertidos {
+		if !esPrueba(f, patrones) || slices.Contains(examen, f) || !strings.Contains(salida, filepath.Base(f)) {
+			continue
+		}
+		if _, err := gitRun(o.Room.Path, "cat-file", "-e", desde+":"+f); err == nil {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // suiteDelExamen lista los archivos que agregó el commit del examinador.

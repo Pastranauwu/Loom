@@ -1170,3 +1170,31 @@ func TestContratoEditadoNoRetomaLaSesion(t *testing.T) {
 		})
 	}
 }
+
+// el agente reescribía una prueba que ya existía y la reversión la
+// devolvía: cada intento pagaba el mismo choque hasta agotar el tope.
+func TestRunPruebaViejaRojaPreguntaAlPrimero(t *testing.T) {
+	// web/app.test.js no casa con los patrones de fábrica: se reconoce
+	// por pruebasConocidas
+	for _, vieja := range []string{"test/viejo_test.go", "web/app.test.js"} {
+		root := repoConCommit(t)
+		escribir(t, root, vieja, "viejo\n")
+		gitCmd(t, root, "add", "-A")
+		gitCmd(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "prueba vieja")
+		ag := &agenteFalso{nombre: "falso", hacer: func(n int, req Request) (string, int, error) {
+			escribir(t, req.RoomPath, vieja, "cambiada\n")
+			escribir(t, req.RoomPath, "src/a.txt", strings.Repeat("a\n", n))
+			return "", 0, nil
+		}}
+		tk := tareaDePrueba()
+		tk.ListoCuando = "echo 'FAIL " + vieja + "'; exit 1"
+		tk.LimiteIntentos = 5
+		out, err := Run(context.Background(), optsDePrueba(t, root, ag, tk))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ag.veces != 1 || !out.NoEscalar || !strings.Contains(out.Pregunta, vieja) {
+			t.Fatalf("%s: %+v, llamadas=%d", vieja, out, ag.veces)
+		}
+	}
+}

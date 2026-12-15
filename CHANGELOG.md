@@ -10,6 +10,10 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 - **Ruta de las capturas corregida en el manual MCP y el rol del IDE:** son `.loom/runs/_visual/final-1|final-2`, no `runs/<tarea>/visual-*`.
 - **Arreglo: los eventos de más de 1 MiB ya no cortan la lectura del agente.** Leer una captura trae la imagen en base64 en una sola línea; el parser se detenía ahí y perdía el veredicto y los tokens, así que toda revisión visual con opencode quedaba sin juicio.
 
+- **Cambio chico sin arquitecto (`cambioChico`, `planearDirecto`):** con plan previo, `ARCHITECTURE.md` en la base y 1 o 2 requerimientos nuevos o cambiados sin retirados, planifica el modelo medio en una sola llamada: sin cuarto, capturas, suite base ni esqueleto. Si falla, sigue el arquitecto. `arquitecto_economico: false` lo apaga.
+- **Prueba vieja roja corta al primer intento (`pruebasViejasRojas`):** si el agente intentó cambiar una prueba que ya existía, fuera de su alcance, y la salida la nombra, la tarea se detiene con la pregunta para el humano en vez de repetir intentos.
+- **Pruebas JS y pytest reconocidas como pruebas viejas (`pruebasConocidas`):** `*.test.js`, `*.spec.tsx`, `*_test.py` y similares vuelven si el agente las borra. No se vedan en la esclusa.
+
 ## v2.15.0 (14 dic 2026)
 
 - **Un agente bloqueado pregunta y continúa (`consultaDelAgente`, `loom answer T-00N "…"`):** si cierra un intento rojo con una línea `QUESTION:`, la tarea se detiene en ese intento. Con la respuesta vuelve a pendiente y `loom run` la sigue con el mismo cuarto y la misma sesión; si la sesión ya no sirve, va el prompt entero con la respuesta. En MCP es `loom_answer` con `task`.

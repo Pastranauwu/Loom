@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/esqueleto"
 	"github.com/Pastranauwu/loom/internal/plan"
+	"github.com/Pastranauwu/loom/internal/skills"
 	"github.com/Pastranauwu/loom/internal/spec"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -155,10 +157,107 @@ func planearRequirements(root string, s *spec.Spec) error {
 			fmt.Fprintf(&pedido, "No tocar: %s\n", strings.Join(s.Constraints.NoTocar, ", "))
 		}
 	}
-	if len(s.Previos) > 0 && len(d.nuevos)+len(d.cambiados) == 1 && len(d.retirados) == 0 {
+	cambios := len(d.nuevos) + len(d.cambiados)
+	if len(s.Previos) > 0 && cambios == 1 && len(d.retirados) == 0 {
 		out.Line(idioma.T("· un solo cambio sobre lo ya hecho · si son pocas líneas, loom_patch lo aplica desde loom ide sin arquitecto ni agentes (ctrl+c para cancelar)"))
 	}
-	return planearEsqueleto(root, s, pedido.String(), len(d.nuevos)+len(d.cambiados))
+	if cfg, err := config.Load(root); err == nil {
+		_, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
+		if cambioChico(cfg, len(s.Previos) > 0, errArq == nil, d) {
+			err := planearDirecto(root, cfg, s, pedido.String(), d)
+			if err == nil {
+				return nil
+			}
+			out.Line(idioma.T("· el planificador no resolvió el cambio chico · %v · sigue el arquitecto"), err)
+		}
+	}
+	return planearEsqueleto(root, s, pedido.String(), cambios)
+}
+
+// cambiosChicos es el tope de requerimientos nuevos o cambiados que se
+// planean sin arquitecto sobre un proyecto que ya tiene arquitectura.
+const cambiosChicos = 2
+
+// cambioChico decide la vía corta: plan previo, ARCHITECTURE.md en la
+// base, 1 o 2 requerimientos nuevos o cambiados y ninguno retirado. El
+// arquitecto abre un cuarto, toma capturas, corre la suite en la base y
+// verifica en rondas: para un cambio así costaba más que la tarea misma.
+// arquitecto_economico: false la apaga junto con el modelo medio.
+func cambioChico(cfg config.Config, hayPlan, hayArquitectura bool, d delta) bool {
+	n := len(d.nuevos) + len(d.cambiados)
+	return cfg.ArquitectoEconomico && hayPlan && hayArquitectura && n >= 1 && n <= cambiosChicos && len(d.retirados) == 0
+}
+
+// planearDirecto pide al planificador, con el modelo medio, las tareas
+// del cambio chico: una llamada, sin cuarto, sin capturas ni esqueleto.
+// Si falla, quien llama vuelve al arquitecto: nada queda a medias.
+func planearDirecto(root string, cfg config.Config, s *spec.Spec, pedido string, d delta) error {
+	ex, err := elegirEjecutor(cfg.Cli)
+	if err != nil {
+		return err
+	}
+	modelo := cfg.ModeloPeso("media")
+	if modelo == "" {
+		modelo = config.ModeloRol(cfg, "planificador")
+	}
+	ex = ejecutorPara(ex, modelo)
+	pctx, zonas, patrones, err := contextoPlan(root, cfg, pedido)
+	if err != nil {
+		return err
+	}
+	var bs []plan.Borrador
+	err = esperarPlan("cambio chico sin arquitecto · "+modelo, func(avance func(string)) error {
+		var err error
+		bs, err = plan.Generar(context.Background(), planGuardado{generadorPlan{ex: ex, modelo: modelo, root: root, effort: "medium", avance: avance}, root, ""}, pctx, pedido)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if len(bs) == 0 {
+		return errors.New(idioma.T("el planificador no propuso tareas"))
+	}
+	sanearAlcance(bs, zonas, patrones, pctx.Ocupados)
+	sanearSkills(bs, pctx.Skills)
+	if pctx.PruebasPropias {
+		ampliarPruebasPropias(bs)
+	}
+	dir := config.TasksDir(root)
+	ids, err := idsCorrelativos(dir, len(bs))
+	if err != nil {
+		return err
+	}
+	traducirDependencias(bs, ids, idsPrevios(dir))
+	var cubre []string
+	for _, r := range d.nuevos {
+		cubre = append(cubre, r.ID)
+	}
+	for _, c := range d.cambiados {
+		cubre = append(cubre, c.ahora.ID)
+	}
+	intentos := s.Limites.Intentos
+	if intentos < 1 {
+		intentos = task.DefaultLimiteIntentos
+	}
+	for i, b := range bs {
+		peso := task.NormalizarPeso(b.Peso)
+		// igual que en el esqueleto: la interfaz la hace el modelo pesado
+		if skills.TocaUI(b.TocarSolo) {
+			peso = "pesada"
+		}
+		if len(b.Cubre) == 0 {
+			b.Cubre = cubre
+		}
+		s.Tasks = append(s.Tasks, task.Task{
+			Version: task.Version, ID: ids[i], Titulo: b.Titulo, Porque: b.Porque,
+			ListoCuando: b.ListoCuando, TocarSolo: b.TocarSolo, NoTocar: b.NoTocar,
+			DependeDe: b.DependeDe, Expone: b.Expone, Usa: b.Usa, Riesgos: b.Riesgos,
+			Peso: peso, Agente: b.Agente, Skills: b.Skills, Cubre: b.Cubre, Notas: b.Como,
+			LimiteIntentos: intentos, LimiteLineas: plan.AcotarLimiteLineas(b.LimiteLineas, task.DefaultLimiteLineas),
+		})
+	}
+	out.Line(idioma.T("· cambio chico sin arquitecto · %d tareas · %s"), len(bs), strings.Join(ids, ", "))
+	return nil
 }
 
 // req es un requerimiento con su id.

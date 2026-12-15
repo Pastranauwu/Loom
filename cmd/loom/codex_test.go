@@ -66,3 +66,29 @@ func TestArquitectosEconomicoSoloSobreArquitecturaExistente(t *testing.T) {
 		t.Errorf("mismo modelo en los dos pesos: %q respaldo %q", m, r)
 	}
 }
+
+func TestCambioChicoSinArquitecto(t *testing.T) {
+	cfg := config.Config{ArquitectoEconomico: true}
+	uno := delta{nuevos: []req{{ID: "R1"}}}
+	if !cambioChico(cfg, true, true, uno) {
+		t.Error("un requerimiento nuevo sobre arquitectura previa: quiero vía corta")
+	}
+	tres := delta{nuevos: []req{{ID: "R1"}, {ID: "R2"}}, cambiados: []cambio{{ahora: req{ID: "R3"}}}}
+	casos := map[string]struct {
+		cfg       config.Config
+		plan, arq bool
+		d         delta
+	}{
+		"sin plan previo":      {cfg, false, true, uno},
+		"sin ARCHITECTURE.md":  {cfg, true, false, uno},
+		"económico apagado":    {config.Config{}, true, true, uno},
+		"más de cambiosChicos": {cfg, true, true, tres},
+		"solo reglas":          {cfg, true, true, delta{}},
+		"con retirados":        {cfg, true, true, delta{nuevos: uno.nuevos, retirados: []req{{ID: "R9"}}}},
+	}
+	for nombre, c := range casos {
+		if cambioChico(c.cfg, c.plan, c.arq, c.d) {
+			t.Errorf("%s: quiero arquitecto", nombre)
+		}
+	}
+}

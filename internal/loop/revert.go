@@ -95,6 +95,13 @@ func enAlcance(s string, tocarSolo []string) bool {
 	return false
 }
 
+// pruebasConocidas reconoce una prueba vieja para protegerla, no para
+// vedarla: suma a los de fábrica los de JS y pytest que ellos no traen,
+// sin tocar lo que gate y la reversión vedan.
+func pruebasConocidas() []string {
+	return append(config.DefaultTestPatterns(), "*.test.js", "*.spec.js", "*.test.jsx", "*.spec.jsx", "*.test.tsx", "*.spec.tsx", "*.test.mjs", "*_test.py")
+}
+
 func esPrueba(s string, patrones []string) bool {
 	return config.MatchesAny(patrones, s)
 }
@@ -153,7 +160,7 @@ func restaurarPruebasBorradas(roomPath, antes, desde string, t task.Task) []stri
 		return nil
 	}
 	estado, _ := gitRun(roomPath, "ls-files", "--deleted")
-	patrones := config.DefaultTestPatterns()
+	patrones := pruebasConocidas()
 	var out []string
 	for _, f := range unir(strings.Split(borrados, "\n"), strings.Split(estado, "\n")) {
 		if f == "" || !esPrueba(f, patrones) || slices.Contains(t.TocarSolo, f) {

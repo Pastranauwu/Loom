@@ -20,6 +20,8 @@
 - **`planearRequirements` manda solo el delta de reglas, aceptación y restricciones (`deltaDeclarado`) si hay plan previo:** la primera corrida manda todo. `runApply` salta el spec sin delta (también con `tasks`); con `tasks` editadas aplica el spec entero (los ids por posición no permiten filtrar). `runApplyTodos` recorre `spec.FindAll`.
 - **`deltaRequirements` compara por id:** nuevos, iguales, cambiados y quitados; `cubiertoPor` dice qué tareas y archivos los implementaron. Sin id explícito, una redacción nueva llega como quitado + nuevo.
 
+- **Cambio chico sin arquitecto (`cambioChico`, `planearDirecto` en `completar.go`):** con plan previo, `ARCHITECTURE.md` en la base y 1–2 requerimientos nuevos o cambiados sin retirados (`cambiosChicos`), planifica el modelo medio en una llamada, sin cuarto, capturas, suite base ni esqueleto. Si falla, vuelve a `planearEsqueleto`; `arquitecto_economico: false` lo apaga. Sin verificar con agentes reales.
+
 - **Las banderas en inglés son las canónicas (`--agents`, `--review`, `--merge`, `--background`, `--retry`, `--all`); el español sigue vivo por `aliasBanderas` (`SetGlobalNormalizationFunc` en `root.go`):** `Changed("agents")` se pregunta por el nombre canónico y `sinFondo` quita las dos formas del argv del hijo.
 
 ## Corrida (`run.go`, `preparar.go`)
