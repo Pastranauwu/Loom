@@ -4,6 +4,11 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- **El veredicto visual queda escrito (`runs/_visual/veredicto.json`):** conforme, cambios o sin_juicio con su motivo. Si nadie juzgó las pantallas o siguen pidiendo cambios, lo avisan `loom_status` al terminar la corrida y `loom ship`.
+- **El revisor visual tiene respaldo (`respaldoVisual`):** si falla (sin saldo, caído), reintenta una vez con otro peso que vea imágenes.
+- **`loom doctor` muestra la versión de loom y el modelo del revisor visual con su respaldo.**
+- **Ruta de las capturas corregida en el manual MCP y el rol del IDE:** son `.loom/runs/_visual/final-1|final-2`, no `runs/<tarea>/visual-*`.
+
 ## v2.15.0 (14 dic 2026)
 
 - **Un agente bloqueado pregunta y continúa (`consultaDelAgente`, `loom answer T-00N "…"`):** si cierra un intento rojo con una línea `QUESTION:`, la tarea se detiene en ese intento. Con la respuesta vuelve a pendiente y `loom run` la sigue con el mismo cuarto y la misma sesión; si la sesión ya no sirve, va el prompt entero con la respuesta. En MCP es `loom_answer` con `task`.

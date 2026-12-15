@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/loop"
@@ -158,5 +159,39 @@ func TestJuzgarSeparaSinJuicioDeConforme(t *testing.T) {
 		if v, _, _ := rv.juzgar(context.Background(), "", c.fotos, "algo"); v != c.quiero {
 			t.Errorf("%s: veredicto = %v, quiero %v", nombre, v, c.quiero)
 		}
+	}
+}
+
+// Un revisor caído (sin saldo) no deja la pantalla sin juzgar si hay otro
+// peso que vea imágenes: reintenta una vez con él.
+func TestJuzgarReintentaConRespaldo(t *testing.T) {
+	rv := &revisorVisual{ex: visualFalso{err: errors.New("sin saldo")}, modelo: "a",
+		respaldo: visualFalso{texto: `{"complies": true}`}, modeloRespaldo: "b"}
+	if v, _, _ := rv.juzgar(context.Background(), "", []string{"x/a.png"}, "algo"); v != visualConforme {
+		t.Fatalf("veredicto = %v, quiero conforme con el respaldo", v)
+	}
+	if rv.modelo != "b" || rv.respaldo != nil {
+		t.Fatalf("modelo = %q, respaldo = %v: el respaldo se usa una vez", rv.modelo, rv.respaldo)
+	}
+}
+
+// Sin juicio tiene que verse: el veredicto queda escrito con su motivo y el
+// aviso lo repite; conforme no avisa y un veredicto de otra corrida tampoco.
+func TestAvisoJuicio(t *testing.T) {
+	root := t.TempDir()
+	salida := filepath.Join(loop.RunsDir(root), "_visual")
+	if err := os.MkdirAll(salida, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	guardarJuicio(salida, visualSinJuicio, "· sin saldo", "")
+	if a := avisoJuicio(root, time.Time{}); !strings.Contains(a, "sin saldo") {
+		t.Fatalf("aviso = %q, quiero el motivo", a)
+	}
+	if a := avisoJuicio(root, time.Now().Add(time.Hour)); a != "" {
+		t.Fatalf("veredicto viejo avisó: %q", a)
+	}
+	guardarJuicio(salida, visualConforme, "", "")
+	if a := avisoJuicio(root, time.Time{}); a != "" {
+		t.Fatalf("conforme avisó: %q", a)
 	}
 }

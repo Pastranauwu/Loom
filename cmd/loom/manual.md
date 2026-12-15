@@ -47,7 +47,7 @@ What code enforces, so you do not need to ask for it in prompts:
 7. Red task: read `loom_task_logs <id>` before anything else. Fix the contract (`loom_task_set`), then `loom_run` with `retry`.
    A task stops on its own when two attempts in a row end in the same failure: the reason names the test and what the agent said last.
    Rerunning the same contract unchanged stops at the first attempt that changes nothing; the cap is per task and resets only when the contract changes or its agent gets an answer.
-8. Before calling interface work done, open `.loom/runs/<id>/visual-*/` yourself.
+8. Before calling interface work done, open `.loom/runs/_visual/final-1/` (and `final-2/` if the design task was reopened) yourself. `.loom/runs/_visual/veredicto.json` holds the verdict: `conforme`, `cambios` (see `pendiente.md`) or `sin_juicio` with the reason. When it is not `conforme`, `loom_status` and `loom ship` say so.
 9. `loom_ship` with `dry_run` first (gate only), then `all` for one PR. Use `release` or `tag` only for a formal release:
    they also build the docker images.
 
@@ -159,7 +159,7 @@ loom does not store API keys. Each CLI uses its own login, and `loom_doctor` nev
 - Savings, on by default: a medium task starts on the light model, gets 2 attempts and then escalates to medium.
   A light model on opencode (`deepseek/...`) with a claude medium only runs light tasks: medium ones start on medium.
   `escalate_after: N` or `off` changes that. Nothing escalates to heavy on its own: heavy is for the architect and planner.
-- The visual reviewer needs a model that sees images: one that cannot (deepseek) is swapped for another weight or the review turns off with a warning.
+- The visual reviewer needs a model that sees images: one that cannot (deepseek) is swapped for another weight or the review turns off with a warning. If the reviewer fails (no credit, down), it retries once with another weight that sees images. `loom doctor` shows the model and its fallback.
   It uses the medium model and sees at most 5 screenshots (`screens_max`), starting with the component
   sheet (`screens_sample`).
 
@@ -177,7 +177,7 @@ loom does not store API keys. Each CLI uses its own login, and `loom_doctor` nev
 ## Where things live
 
 `.loom/config.yml` holds the config, `.loom/tasks/` the contracts and `.loom/state/` the task states.
-`.loom/runs/<id>/` has attempts.jsonl, the attempt logs and the visual-N screenshots.
+`.loom/runs/<id>/` has attempts.jsonl, and the attempt logs. `.loom/runs/_visual/` has the final screenshots, `veredicto.json` and, if the reviewer still asks for changes, `pendiente.md`.
 `.loom/historial/` the closed versions, `.loom/archivo/` their tasks and runs.
 `.loom/corridas/` has the run logs, `.loom/bridges/` the bridges, and `~/.loom/ventanas.jsonl` the spend ledger.
 

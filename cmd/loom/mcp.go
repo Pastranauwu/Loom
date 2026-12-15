@@ -662,7 +662,7 @@ func runDetached(exe, dir string, args []string) (string, error) {
 		return "", err
 	}
 	done := make(chan error, 1)
-	v := &vuelo{fin: make(chan struct{}), log: log}
+	v := &vuelo{fin: make(chan struct{}), log: log, inicio: time.Now()}
 	vistoMu.Lock()
 	vuelos[dir] = v
 	vistoMu.Unlock()
@@ -695,9 +695,10 @@ func runDetached(exe, dir string, args []string) (string, error) {
 // con wait vuelve cuando termina, con la cola de su log, en vez de
 // esperar los 600 s sobre un tablero que ya no va a cambiar.
 type vuelo struct {
-	fin chan struct{}
-	err error
-	log string
+	fin    chan struct{}
+	err    error
+	log    string
+	inicio time.Time
 }
 
 var vuelos = map[string]*vuelo{} // dir → último comando pesado
@@ -724,7 +725,13 @@ func terminoVuelo(dir string) string {
 		estado = "failed: " + v.err.Error()
 	}
 	b, _ := os.ReadFile(v.log)
-	return fmt.Sprintf("\n%s ended (%s) · last lines:\n%s", filepath.Base(v.log), estado, strings.Join(ultimasLineas(string(b)), "\n"))
+	fin := fmt.Sprintf("\n%s ended (%s) · last lines:\n%s", filepath.Base(v.log), estado, strings.Join(ultimasLineas(string(b)), "\n"))
+	if root, err := config.RepoRoot(dir); err == nil {
+		if a := avisoJuicio(root, v.inicio); a != "" {
+			fin += "\n" + a
+		}
+	}
+	return fin
 }
 
 // ultimasLineas son las 12 últimas del log más los avisos del plan que

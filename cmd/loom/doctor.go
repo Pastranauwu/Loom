@@ -38,7 +38,7 @@ func newDoctorCmd() *cobra.Command {
 // al menos un ejecutor instalado. Reporta todo y falla solo si algo
 // crítico falta.
 func runDoctor() error {
-	var checks []chequeoDoctor
+	checks := []chequeoDoctor{{"loom", true, version}}
 
 	// git
 	if _, err := exec.LookPath("git"); err != nil {
@@ -95,6 +95,24 @@ func runDoctor() error {
 		checks = append(checks, chequearModelos(cfg, disponibles))
 	}
 
+	// revisión visual: sin esto se sabía al final de la corrida, o nunca,
+	// que nadie iba a mirar las capturas
+	if len(disponibles) > 0 && cfg.Pantallas.Vacia() {
+		checks = append(checks, chequeoDoctor{"revisión visual", false, "sin screens_start, screens_url y screens_routes en config.yml · la interfaz no se revisa en capturas"})
+	} else if len(disponibles) > 0 {
+		cli := cfg.Cli
+		if cli == "" {
+			cli = disponibles[0]
+		}
+		if m, aviso := modeloVisual(cfg, cli); m == "" {
+			checks = append(checks, chequeoDoctor{"revisión visual", false, strings.TrimPrefix(aviso, "· ")})
+		} else if r := respaldoVisual(cfg, cli, m); r != "" {
+			checks = append(checks, chequeoDoctor{"revisión visual", true, m + " · respaldo " + r})
+		} else {
+			checks = append(checks, chequeoDoctor{"revisión visual", true, m})
+		}
+	}
+
 	// remoto: con varias cuentas de gh, la activa puede no entrar al
 	// origin; sin este chequeo se descubre al final de la entrega
 	if repoErr == nil && cfg.Entrega != config.EntregaLocal {
@@ -147,7 +165,7 @@ func runDoctor() error {
 			out.Line("✓ %s%s", idioma.T(c.Nombre), detalleDoctor(c))
 		} else {
 			out.Line("✗ %s  · %s", idioma.T(c.Nombre), idioma.T(c.Detalle))
-			if c.Nombre != "npx" && c.Nombre != "tmux" && c.Nombre != "claude" && c.Nombre != "remoto" && c.Nombre != "sandbox" && c.Nombre != "navegador" {
+			if c.Nombre != "npx" && c.Nombre != "tmux" && c.Nombre != "claude" && c.Nombre != "remoto" && c.Nombre != "sandbox" && c.Nombre != "navegador" && c.Nombre != "revisión visual" {
 				critico = true
 			}
 		}

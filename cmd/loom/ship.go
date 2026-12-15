@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/revisor"
 	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/ship"
+	"github.com/Pastranauwu/loom/internal/skills"
 	"github.com/Pastranauwu/loom/internal/spec"
 	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
@@ -168,6 +170,11 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 			return verificarBase(root, cfg, enBase)
 		}
 		return errors.New(idioma.T("ninguna tarea está lista sin entregar · corre loom run primero"))
+	}
+	if slices.ContainsFunc(listas, func(t task.Task) bool { return skills.TocaUI(t.TocarSolo) }) {
+		if a := avisoJuicio(root, time.Time{}); a != "" {
+			out.Line("⚠ %s", a)
+		}
 	}
 	ids := make([]string, 0, len(listas))
 	for _, t := range listas {

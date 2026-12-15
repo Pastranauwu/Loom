@@ -33,6 +33,9 @@ type revisorVisual struct {
 	modelo    string
 	root      string
 	pantallas capturas.Pantallas
+	// respaldo juzga si ex falla (sin saldo, caído); se usa una vez
+	respaldo       executor.Executor
+	modeloRespaldo string
 }
 
 // revisorVisualPara arma el revisor visual con el rol `revisor_visual`, o
@@ -43,34 +46,51 @@ func revisorVisualPara(root string, cfg config.Config, ex executor.Executor) *re
 	if cfg.Pantallas.Vacia() || ex == nil {
 		return nil
 	}
-	modelo := config.ModeloRol(cfg, "revisor_visual")
+	modelo, cambio := modeloVisual(cfg, ex.Name())
+	if cambio != "" {
+		avisoVisual.Do(func() { out.Line("%s", cambio) })
+	}
+	if modelo == "" {
+		return nil
+	}
+	rv := &revisorVisual{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, pantallas: cfg.Pantallas}
+	// un revisor sin saldo o caído dejaba la app sin juzgar: se prueba una
+	// vez con otro peso que también vea
+	if m := respaldoVisual(cfg, ex.Name(), modelo); m != "" {
+		rv.respaldo, rv.modeloRespaldo = ejecutorPara(ex, m), m
+	}
+	return rv
+}
+
+// modeloVisual es el modelo que juzgaría las capturas: el rol
+// `revisor_visual`, o el modelo medio. Un modelo sin visión rechaza con
+// "no puedo ver imágenes" y quema un intento: se busca otro peso que sí
+// vea, y si ninguno ve, "" y el aviso. Una TUI se captura en texto:
+// cualquier modelo la lee.
+func modeloVisual(cfg config.Config, cli string) (modelo, aviso string) {
+	modelo = config.ModeloRol(cfg, "revisor_visual")
 	if modelo == "" {
 		modelo = cfg.ModeloPeso("media")
 	}
-	// un modelo sin visión rechaza con "no puedo ver imágenes" y quema un
-	// intento: se busca otro peso que sí vea, o se apaga con aviso
-	// una TUI se captura en texto: cualquier modelo la lee
-	if !cfg.Pantallas.EsTerminal() && !veImagenes(modelo, ex.Name()) {
-		otro := ""
-		for _, peso := range []string{"media", "pesada", "liviana"} {
-			if m := cfg.ModeloPeso(peso); m != "" && veImagenes(m, ex.Name()) {
-				otro = m
-				break
-			}
-		}
-		avisoVisual.Do(func() {
-			if otro == "" {
-				out.Line(idioma.T("· revisión visual apagada · %s no ve imágenes y ningún peso de modelos: ve · pon un modelo claude en el rol revisor_visual"), modelo)
-			} else {
-				out.Line(idioma.T("· revisión visual con %s · %s no ve imágenes"), otro, modelo)
-			}
-		})
-		if otro == "" {
-			return nil
-		}
-		modelo = otro
+	if cfg.Pantallas.EsTerminal() || veImagenes(modelo, cli) {
+		return modelo, ""
 	}
-	return &revisorVisual{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, pantallas: cfg.Pantallas}
+	for _, peso := range []string{"media", "pesada", "liviana"} {
+		if m := cfg.ModeloPeso(peso); m != "" && veImagenes(m, cli) {
+			return m, fmt.Sprintf(idioma.T("· revisión visual con %s · %s no ve imágenes"), m, modelo)
+		}
+	}
+	return "", fmt.Sprintf(idioma.T("· revisión visual apagada · %s no ve imágenes y ningún peso de modelos: ve · pon un modelo claude en el rol revisor_visual"), modelo)
+}
+
+// respaldoVisual es otro modelo de los pesos que también ve imágenes.
+func respaldoVisual(cfg config.Config, cli, modelo string) string {
+	for _, peso := range []string{"media", "pesada", "liviana"} {
+		if m := cfg.ModeloPeso(peso); m != "" && m != modelo && (cfg.Pantallas.EsTerminal() || veImagenes(m, cli)) {
+			return m
+		}
+	}
+	return ""
 }
 
 var avisoVisual sync.Once
@@ -114,8 +134,7 @@ func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, out
 		if terminalCiega(fotos) {
 			// juzgar una pantalla vacía o la misma en cada ruta reabría la
 			// tarea por algo que el agente no puede arreglar: falla el arranque
-			out.Line(idioma.T("· las capturas de terminal salieron en blanco o iguales en cada ruta · sin revisión visual · ajusta screens_terminal, screens_seed o screens_routes"))
-			return visualSinJuicio, "", loop.Tokens{}
+			return sinJuicio(idioma.T("· las capturas de terminal salieron en blanco o iguales en cada ruta · sin revisión visual · ajusta screens_terminal, screens_seed o screens_routes"), loop.Tokens{})
 		}
 		return r.juzgar(ctx, dir, fotos, pide)
 	}
@@ -126,8 +145,7 @@ func (r *revisorVisual) revisar(ctx context.Context, dir string, puerto int, out
 	if soloLogin(todas, repetidas) {
 		// juzgar el login como si fuera la pantalla pedida es un rechazo
 		// que ningún agente puede resolver: falla el entorno
-		out.Line(idioma.T("· ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas"))
-		return visualSinJuicio, "", loop.Tokens{}
+		return sinJuicio(idioma.T("· ninguna captura llegó a su pantalla · sin revisión visual · arregla screens_script o la cuenta de capturas"), loop.Tokens{})
 	}
 	fotos := capturas.Elegir(todas, r.pantallas.Tope())
 	if len(fotos) < len(todas) {
@@ -199,40 +217,51 @@ func soloLogin(unicas, repetidas []string) bool {
 
 // juzgar le muestra las capturas a un modelo que ve imágenes y le pide
 // un veredicto contra lo pedido. Sin capturas o sin respuesta no hay juicio:
-// se avisa y quien llama sigue.
+// se avisa, el texto devuelto es el motivo y quien llama sigue.
 func (r *revisorVisual) juzgar(ctx context.Context, dir string, fotos []string, pide string) (veredictoVisual, string, loop.Tokens) {
 	if len(fotos) == 0 {
-		out.Line(idioma.T("· no salió ninguna captura · sin revisión visual"))
-		return visualSinJuicio, "", loop.Tokens{}
+		return sinJuicio(idioma.T("· no salió ninguna captura · sin revisión visual"), loop.Tokens{})
 	}
-	res, err := r.ex.Run(ctx, executor.Request{
+	req := executor.Request{
 		Rol:      executor.RolVisual,
 		RoomPath: dir,
 		Prompt:   promptVisual(pide, fotos),
 		Model:    r.modelo,
 		Effort:   "low",
 		Timeout:  5 * time.Minute,
-	})
+	}
+	res, err := r.ex.Run(ctx, req)
 	tk := tokensDe(res.Tokens)
+	if err != nil && r.respaldo != nil {
+		out.Line(idioma.T("· el revisor visual %s falló · pruebo con %s · %s"), r.modelo, r.modeloRespaldo, err)
+		// el que falló no vuelve: la segunda pasada iría al mismo muro
+		r.ex, r.modelo, r.respaldo = r.respaldo, r.modeloRespaldo, nil
+		req.Model = r.modelo
+		res, err = r.ex.Run(ctx, req)
+		tk = tokensDe(res.Tokens) // lo del intento caído suele ser cero
+	}
 	if err != nil {
-		out.Line(idioma.T("· el revisor visual falló · sin revisión visual · %s"), err)
-		return visualSinJuicio, "", tk
+		return sinJuicio(fmt.Sprintf(idioma.T("· el revisor visual falló · sin revisión visual · %s"), err), tk)
 	}
 	cumple, cambios, ciego, ok := parseVisual(res.Text)
 	if ciego {
 		// la captura no llegó a lo pedido: pedir código por eso metía
 		// cambios a ciegas en la tarea reabierta
-		out.Line(idioma.T("· las capturas no muestran lo pedido · sin revisión visual · %s"), strings.Join(cambios, " · "))
-		return visualSinJuicio, "", tk
+		return sinJuicio(fmt.Sprintf(idioma.T("· las capturas no muestran lo pedido · sin revisión visual · %s"), strings.Join(cambios, " · ")), tk)
 	}
 	if !ok {
-		out.Line(idioma.T("· el revisor visual no dio un veredicto legible · sin revisión visual"))
-		return visualSinJuicio, "", tk
+		return sinJuicio(idioma.T("· el revisor visual no dio un veredicto legible · sin revisión visual"), tk)
 	}
 	if cumple {
 		return visualConforme, "", tk
 	}
 	return visualConCambios, strings.Join(cambios, "\n") + "\n(capturas en " + filepath.Dir(fotos[0]) + ")", tk
+}
+
+// sinJuicio avisa por qué nadie juzgó y lo devuelve como motivo.
+func sinJuicio(motivo string, tk loop.Tokens) (veredictoVisual, string, loop.Tokens) {
+	out.Line("%s", motivo)
+	return visualSinJuicio, motivo, tk
 }
 
 func promptVisual(pide string, fotos []string) string {
@@ -337,7 +366,6 @@ const marcaVisual = "VISUAL REVIEW. "
 // entrega no se frena por el gusto de un modelo. Devuelve el resultado
 // nuevo de la tarea reabierta, o nil.
 func visualFinal(ctx context.Context, root string, cfg config.Config, ex executor.Executor, aprobadas []task.Task, conIntegra bool, instalar func() error, gastarAntes func(executor.Executor, loop.Tokens), reparar func(task.Task) runResult) *runResult {
-	var gastar func(executor.Executor, loop.Tokens)
 	var uis []task.Task
 	for _, t := range aprobadas {
 		tui := cfg.Pantallas.EsTerminal() && (skills.TocaTUI(filepath.Join(room.Dir(root), "_integra"), t.TocarSolo) || skills.TocaTUI(root, t.TocarSolo))
@@ -345,11 +373,26 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 			uis = append(uis, t)
 		}
 	}
-	if len(uis) == 0 || cfg.Pantallas.Vacia() {
+	if len(uis) == 0 {
+		return nil
+	}
+	salida := filepath.Join(loop.RunsDir(root), "_visual")
+	// lo de una corrida anterior confunde a quien abre las capturas; el
+	// gasto se queda, es historia
+	for _, viejo := range []string{"final-1", "final-2", "pendiente.md", archivoJuicio} {
+		os.RemoveAll(filepath.Join(salida, viejo))
+	}
+	// cada salida deja su juicio: el conductor por MCP y ship lo leen, y
+	// una línea perdida en el log no basta para saber que nadie miró
+	v, texto, capturas := visualSinJuicio, "", ""
+	defer func() { guardarJuicio(salida, v, texto, capturas) }()
+	if cfg.Pantallas.Vacia() {
+		texto = idioma.T("config.yml no declara screens_start, screens_url y screens_routes")
 		return nil
 	}
 	rv := revisorVisualPara(root, cfg, ex)
 	if rv == nil {
+		texto = idioma.T("ningún modelo configurado ve imágenes · pon un modelo claude en el rol revisor_visual")
 		return nil
 	}
 	diseno := tareaDeDiseno(uis)
@@ -357,12 +400,14 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 	puerto := 0
 	if conIntegra {
 		if err := instalar(); err != nil {
-			out.Line(idioma.T("· sin revisión visual · no se pudo preparar la rama de integración · %s"), err)
+			texto = fmt.Sprintf(idioma.T("· sin revisión visual · no se pudo preparar la rama de integración · %s"), err)
+			out.Line("%s", texto)
 			return nil
 		}
 		p, err := room.FreePort()
 		if err != nil {
-			out.Line(idioma.T("· sin revisión visual · %s"), err)
+			texto = fmt.Sprintf(idioma.T("· sin revisión visual · %s"), err)
+			out.Line("%s", texto)
 			return nil
 		}
 		puerto = p
@@ -370,60 +415,109 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 		// sin rama de integración cada cuarto tiene solo su trabajo:
 		// juzgar uno como si fuera la app entera daría críticas falsas
 		if len(uis) > 1 {
-			out.Line(idioma.T("· sin revisión visual · %d tareas de interfaz sin rama de integración · ninguna tiene la app entera"), len(uis))
+			texto = fmt.Sprintf(idioma.T("· sin revisión visual · %d tareas de interfaz sin rama de integración · ninguna tiene la app entera"), len(uis))
+			out.Line("%s", texto)
 			return nil
 		}
 		st, _ := state.Get(root, diseno.ID)
 		dir, puerto = filepath.Join(room.Dir(root), diseno.ID), st.Puerto
 	}
 	pide := pedidoVisual(diseno, uis)
-	salida := filepath.Join(loop.RunsDir(root), "_visual")
-	// lo de una corrida anterior confunde a quien abre las capturas; el
-	// gasto se queda, es historia
-	for _, viejo := range []string{"final-1", "final-2", "pendiente.md"} {
-		os.RemoveAll(filepath.Join(salida, viejo))
-	}
-	gastar = func(e executor.Executor, tk loop.Tokens) {
+	gastar := func(e executor.Executor, tk loop.Tokens) {
 		gastarAntes(e, tk)
 		anotarGastoVisual(salida, tk)
 	}
 	out.Line(idioma.T("· revisión visual de la app integrada"))
-	v, cambios, tk := rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-1"), pide)
+	capturas = filepath.Join(salida, "final-1")
+	var tk loop.Tokens
+	v, texto, tk = rv.revisar(ctx, dir, puerto, capturas, pide)
 	gastar(rv.ex, tk)
 	if v != visualConCambios {
 		cerrarVisual(v, idioma.T("✓ revisión visual conforme"))
 		return nil
 	}
 	if !conIntegra || strings.Contains(diseno.Notas, marcaVisual) {
-		pendienteVisual(salida, cambios)
+		pendienteVisual(salida, texto)
 		return nil
 	}
 	out.Line(idioma.T("⚠ la revisión visual pide cambios · %s se reabre una vez con la crítica"), diseno.ID)
-	t, err := reabrirVisual(root, diseno.ID, cambios)
+	t, err := reabrirVisual(root, diseno.ID, texto)
 	if err != nil {
 		out.Line(idioma.T("· no se pudo reabrir %s · %s"), diseno.ID, err)
-		pendienteVisual(salida, cambios)
+		pendienteVisual(salida, texto)
 		return nil
 	}
 	r := reparar(t)
 	if r.Estado != "lista" {
 		out.Line(idioma.T("· %s no salió verde tras la crítica visual (%s) · queda abierta"), diseno.ID, r.Estado)
-		pendienteVisual(salida, cambios)
+		pendienteVisual(salida, texto)
 		return &r
 	}
 	if s, err := room.Integrar(ctx, root, diseno.ID); err != nil {
 		out.Line(idioma.T("· %s corregida pero no se pudo reintegrar · %s"), diseno.ID, s)
-		pendienteVisual(salida, cambios)
+		pendienteVisual(salida, texto)
 		return &r
 	}
-	v, cambios, tk = rv.revisar(ctx, dir, puerto, filepath.Join(salida, "final-2"), pide)
+	capturas = filepath.Join(salida, "final-2")
+	v, texto, tk = rv.revisar(ctx, dir, puerto, capturas, pide)
 	gastar(rv.ex, tk)
 	if v != visualConCambios {
 		cerrarVisual(v, fmt.Sprintf(idioma.T("✓ revisión visual conforme tras corregir %s"), diseno.ID))
 		return &r
 	}
-	pendienteVisual(salida, cambios)
+	pendienteVisual(salida, texto)
 	return &r
+}
+
+// archivoJuicio, en runs/_visual, es el último juicio sobre la app
+// integrada.
+const archivoJuicio = "veredicto.json"
+
+type juicioVisual struct {
+	Veredicto string `json:"veredicto"` // conforme, cambios o sin_juicio
+	Motivo    string `json:"motivo,omitempty"`
+	Capturas  string `json:"capturas,omitempty"`
+}
+
+func guardarJuicio(salida string, v veredictoVisual, texto, capturas string) {
+	j := juicioVisual{Veredicto: "sin_juicio", Motivo: strings.TrimPrefix(texto, "· "), Capturas: capturas}
+	switch v {
+	case visualConforme:
+		j.Veredicto, j.Motivo = "conforme", ""
+	case visualConCambios:
+		j.Veredicto, j.Motivo = "cambios", filepath.Join(salida, "pendiente.md")
+	}
+	if _, err := os.Stat(capturas); err != nil {
+		j.Capturas = ""
+	}
+	b, _ := json.Marshal(j)
+	if os.MkdirAll(salida, 0o755) == nil {
+		_ = os.WriteFile(filepath.Join(salida, archivoJuicio), b, 0o644)
+	}
+}
+
+// avisoJuicio es una línea para el humano o el conductor cuando la app
+// no quedó conforme, o "" si quedó conforme o no hay juicio guardado
+// posterior a desde.
+func avisoJuicio(root string, desde time.Time) string {
+	f := filepath.Join(loop.RunsDir(root), "_visual", archivoJuicio)
+	info, err := os.Stat(f)
+	if err != nil || info.ModTime().Before(desde) {
+		return ""
+	}
+	b, _ := os.ReadFile(f)
+	var j juicioVisual
+	if json.Unmarshal(b, &j) != nil || j.Veredicto == "conforme" {
+		return ""
+	}
+	linea := "visual review: nobody judged the screens · " + j.Motivo
+	if j.Veredicto == "cambios" {
+		linea = "visual review: still asks for changes · see " + j.Motivo
+	}
+	if j.Capturas != "" {
+		linea += " · screenshots in " + j.Capturas
+	}
+	return linea + " · look at the screens yourself before shipping"
 }
 
 // cerrarVisual solo imprime conforme si alguien juzgó las capturas.
