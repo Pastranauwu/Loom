@@ -7,6 +7,7 @@ import (
 
 	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/executor"
+	"github.com/Pastranauwu/loom/internal/plan"
 )
 
 // config.Clis valida `cli:` y los providers sin poder importar executor:
@@ -79,7 +80,6 @@ func TestCambioChicoSinArquitecto(t *testing.T) {
 	if !cambioChico(cfg, true, partida) {
 		t.Error("cinco líneas cortas con un supuesto largo: quiero vía corta")
 	}
-	largo := delta{nuevos: []req{{ID: "R1", Texto: strings.Repeat("x", textoChico)}, {ID: "R2", Texto: "y"}}}
 	soloSupuestos := delta{nuevos: []req{{ID: "R1", Texto: "Assumption: algo"}}}
 	casos := map[string]struct {
 		cfg config.Config
@@ -88,7 +88,6 @@ func TestCambioChicoSinArquitecto(t *testing.T) {
 	}{
 		"sin ARCHITECTURE.md": {cfg, false, uno},
 		"económico apagado":   {config.Config{}, true, uno},
-		"más de textoChico":   {cfg, true, largo},
 		"solo supuestos":      {cfg, true, soloSupuestos},
 		"solo reglas":         {cfg, true, delta{}},
 		"con retirados":       {cfg, true, delta{nuevos: uno.nuevos, retirados: []req{{ID: "R9"}}}},
@@ -97,5 +96,33 @@ func TestCambioChicoSinArquitecto(t *testing.T) {
 		if cambioChico(c.cfg, c.arq, c.d) {
 			t.Errorf("%s: quiero arquitecto", nombre)
 		}
+	}
+}
+
+func TestLeerJuicio(t *testing.T) {
+	chico, motivo, err := leerJuicio("```json\n{\"chico\": false, \"motivo\": \"diez piezas nuevas\"}\n```")
+	if err != nil || chico || motivo != "diez piezas nuevas" {
+		t.Errorf("con bloque de código: %v %q %v", chico, motivo, err)
+	}
+	if chico, _, err := leerJuicio(`{"chico": true, "motivo": "un ajuste"}`); err != nil || !chico {
+		t.Errorf("chico: %v %v", chico, err)
+	}
+	for _, mal := range []string{"", "es chico", `{"motivo": "x"}`, `{"chico": "si"}`} {
+		if _, _, err := leerJuicio(mal); err == nil {
+			t.Errorf("%q: quiero error, sin veredicto no se decide", mal)
+		}
+	}
+}
+
+func TestPlanDemasiado(t *testing.T) {
+	b := func(archivos ...string) plan.Borrador { return plan.Borrador{TocarSolo: archivos} }
+	if m := planDemasiado([]plan.Borrador{b("a.go"), b("a.go", "b.go")}); m != "" {
+		t.Errorf("dos tareas, dos archivos: %s", m)
+	}
+	if planDemasiado([]plan.Borrador{b(), b(), b(), b()}) == "" {
+		t.Error("cuatro tareas: quiero arquitecto")
+	}
+	if planDemasiado([]plan.Borrador{b("1", "2", "3", "4", "5", "6", "7", "8", "9")}) == "" {
+		t.Error("una tarea con nueve archivos: quiero arquitecto")
 	}
 }

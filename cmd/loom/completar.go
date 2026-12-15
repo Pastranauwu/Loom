@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/Pastranauwu/loom/internal/idioma"
@@ -163,8 +164,8 @@ func planearRequirements(root string, s *spec.Spec) error {
 	}
 	out.Line(idioma.T("· vía del plan: %s"), viaPlan(root, s))
 	if cfg, err := config.Load(root); err == nil {
-		_, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
-		if cambioChico(cfg, errArq == nil, d) {
+		arq, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
+		if cambioChico(cfg, errArq == nil, d) && juezDiceChico(root, cfg, arq, pedido.String(), d) {
 			err := planearDirecto(root, cfg, s, pedido.String(), d)
 			if err == nil {
 				return nil
@@ -176,21 +177,119 @@ func planearRequirements(root string, s *spec.Spec) error {
 }
 
 // textoChico es el tope, en caracteres, del texto de los requerimientos
-// nuevos o cambiados que se planean sin arquitecto sobre un proyecto que
-// ya tiene arquitectura. Se mide el texto y no las líneas: una función
-// chica partida en seis requerimientos sigue siendo chica.
+// nuevos o cambiados cuando el juez no responde: entonces se decide por
+// el largo, la única medida que queda sin modelo.
 const textoChico = 1500
 
-// cambioChico decide la vía corta: ARCHITECTURE.md en la base, ningún
-// requerimiento retirado y el texto nuevo o cambiado dentro de
-// textoChico. Las líneas "Assumption:" no cuentan: son decisiones por
-// defecto del conductor, no trabajo. El arquitecto abre un cuarto, toma
-// capturas, corre la suite en la base y verifica en rondas: para un
-// cambio así costaba más que la tarea misma. arquitecto_economico: false
-// la apaga. No exige plan previo: archive lo borra.
+// Tope del plan de la vía corta (planearDirecto): más tareas o más
+// entradas en tocar_solo y el cambio no era chico, aunque el juez lo
+// creyera. Es la red por código bajo el juicio del modelo.
+const (
+	tareasChicas   = 3
+	archivosChicos = 8
+)
+
+// cambioChico dice si la vía corta se puede considerar: ARCHITECTURE.md
+// en la base, ningún requerimiento retirado y al menos uno nuevo o
+// cambiado que no sea supuesto. Si es chico de verdad lo decide
+// juezDiceChico. El arquitecto abre un cuarto, toma capturas, corre la
+// suite en la base y verifica en rondas: para un cambio chico costaba más
+// que la tarea misma. arquitecto_economico: false la apaga. No exige plan
+// previo: archive lo borra.
 func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
-	n, largo := largoCambio(d)
-	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && largo <= textoChico && len(d.retirados) == 0
+	n, _ := largoCambio(d)
+	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && len(d.retirados) == 0
+}
+
+// juezDiceChico pregunta a un modelo barato, con el pedido y
+// ARCHITECTURE.md, si el cambio cabe en pocas tareas sobre lo que ya
+// existe. El largo del texto no mide el trabajo: "agrega diez niveles" es
+// corto y grande, y un detalle largo de un ajuste es largo y chico. Si el
+// juez falla o no se le entiende, se avisa y decide el largo del texto.
+func juezDiceChico(root string, cfg config.Config, arquitectura, pedido string, d delta) bool {
+	ex, err := elegirEjecutor(cfg.Cli)
+	modelo := cfg.ModeloPeso("liviana")
+	if modelo == "" {
+		modelo = cfg.ModeloPeso("media")
+	}
+	if modelo == "" {
+		modelo = medioPorDefecto(ex)
+	}
+	var chico bool
+	var motivo string
+	if err == nil {
+		var resp string
+		resp, err = generadorPlan{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, effort: "low"}.Generar(context.Background(), promptJuez(arquitectura, pedido))
+		if err == nil {
+			chico, motivo, err = leerJuicio(resp)
+		}
+	}
+	if err != nil {
+		_, largo := largoCambio(d)
+		out.Line(idioma.T("· el juez del tamaño no respondió · %v · decide el largo: %d de %d caracteres"), err, largo, textoChico)
+		return largo <= textoChico
+	}
+	if chico {
+		out.Line(idioma.T("· juez del tamaño: chico · %s"), motivo)
+	} else {
+		out.Line(idioma.T("· juez del tamaño: complejo · %s · sigue el arquitecto"), motivo)
+	}
+	return chico
+}
+
+func promptJuez(arquitectura, pedido string) string {
+	if r := []rune(arquitectura); len(r) > 6000 {
+		arquitectura = string(r[:6000]) + "\n[…]"
+	}
+	return `Decide si este cambio sobre un proyecto existente es CHICO o COMPLEJO. No explores el repositorio: basta con lo de abajo.
+
+CHICO: cabe en 1 a 3 tareas sobre módulos que ya existen, sin módulo, pantalla ni sistema nuevo, sin cambiar la arquitectura y sin producir mucho contenido.
+COMPLEJO: cualquier otra cosa. Pide muchas piezas nuevas (por ejemplo "agrega diez niveles" o "diez personajes nuevos"), un sistema nuevo (red, guardado, cuentas, pagos), toca varias capas a la vez o cambia la arquitectura. Si dudas, COMPLEJO.
+Juzga el trabajo, no el largo del texto: un pedido corto puede ser enorme y uno largo puede ser un ajuste.
+
+ARCHITECTURE.md:
+` + arquitectura + `
+
+Pedido:
+` + pedido + `
+Responde solo con JSON: {"chico": true o false, "motivo": "una frase"}`
+}
+
+// leerJuicio saca el veredicto del juez de su respuesta, aunque venga
+// envuelto en texto o en un bloque de código.
+func leerJuicio(resp string) (chico bool, motivo string, err error) {
+	i, j := strings.Index(resp, "{"), strings.LastIndex(resp, "}")
+	if i < 0 || j < i {
+		return false, "", errors.New(idioma.T("respuesta sin JSON"))
+	}
+	var v struct {
+		Chico  *bool  `json:"chico"`
+		Motivo string `json:"motivo"`
+	}
+	if err := json.Unmarshal([]byte(resp[i:j+1]), &v); err != nil {
+		return false, "", err
+	}
+	if v.Chico == nil {
+		return false, "", errors.New(idioma.T("respuesta sin veredicto"))
+	}
+	return *v.Chico, enUnaLinea(v.Motivo, 200), nil
+}
+
+// planDemasiado dice por qué un plan de la vía corta no era chico, o "".
+func planDemasiado(bs []plan.Borrador) string {
+	if len(bs) > tareasChicas {
+		return fmt.Sprintf(idioma.T("el plan pide %d tareas, más de %d"), len(bs), tareasChicas)
+	}
+	archivos := map[string]bool{}
+	for _, b := range bs {
+		for _, a := range b.TocarSolo {
+			archivos[a] = true
+		}
+	}
+	if len(archivos) > archivosChicos {
+		return fmt.Sprintf(idioma.T("el plan toca %d archivos, más de %d"), len(archivos), archivosChicos)
+	}
+	return ""
 }
 
 // largoCambio cuenta los requerimientos nuevos o cambiados que no son
@@ -224,9 +323,9 @@ func viaPlan(root string, s *spec.Spec) string {
 	}
 	_, errArq := gitEn(root, "show", cfg.Base+":"+esqueleto.Documento)
 	if cambioChico(cfg, errArq == nil, d) {
-		return fmt.Sprintf(idioma.T("cambio chico sin arquitecto · %d requerimientos, %d de %d caracteres"), n, largo, textoChico)
+		return fmt.Sprintf(idioma.T("un modelo barato juzga el tamaño al aplicar · chico sin arquitecto, complejo con arquitecto · %d requerimientos, %d caracteres"), n, largo)
 	}
-	motivo := fmt.Sprintf(idioma.T("%d requerimientos, %d de %d caracteres"), n, largo, textoChico)
+	var motivo string
 	switch {
 	case !cfg.ArquitectoEconomico:
 		motivo = idioma.T("arquitecto_economico apagado")
@@ -275,6 +374,9 @@ func planearDirecto(root string, cfg config.Config, s *spec.Spec, pedido string,
 	}
 	if len(bs) == 0 {
 		return errors.New(idioma.T("el planificador no propuso tareas"))
+	}
+	if motivo := planDemasiado(bs); motivo != "" {
+		return errors.New(motivo)
 	}
 	sanearAlcance(bs, zonas, patrones, pctx.Ocupados)
 	sanearSkills(bs, pctx.Skills)

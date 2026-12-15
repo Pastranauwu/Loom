@@ -4,14 +4,14 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
-- `apply --dry-run` dice a qué vía iría el plan (cambio chico o arquitecto) y por qué, sin gastar tokens (`viaPlan`).
+- `apply --dry-run` dice a qué vía iría el plan y por qué, sin gastar tokens (`viaPlan`): arquitecto, o que el juez del tamaño decide al aplicar.
 - **El veredicto visual queda escrito (`runs/_visual/veredicto.json`):** conforme, cambios o sin_juicio con su motivo. Si nadie juzgó las pantallas o siguen pidiendo cambios, lo avisan `loom_status` al terminar la corrida y `loom ship`.
 - **El revisor visual tiene respaldo (`respaldoVisual`):** si falla (sin saldo, caído), reintenta una vez con otro peso que vea imágenes.
 - **`loom doctor` muestra la versión de loom y el modelo del revisor visual con su respaldo.**
 - **Ruta de las capturas corregida en el manual MCP y el rol del IDE:** son `.loom/runs/_visual/final-1|final-2`, no `runs/<tarea>/visual-*`.
 - **Arreglo: los eventos de más de 1 MiB ya no cortan la lectura del agente.** Leer una captura trae la imagen en base64 en una sola línea; el parser se detenía ahí y perdía el veredicto y los tokens, así que toda revisión visual con opencode quedaba sin juicio.
 
-- **Cambio chico sin arquitecto (`cambioChico`, `planearDirecto`):** con `ARCHITECTURE.md` en la base, sin retirados y hasta 1500 caracteres de requerimientos nuevos o cambiados, sin contar las líneas `Assumption:` (también un spec nuevo tras `archive`), planifica el modelo medio en una sola llamada: sin cuarto, capturas, suite base ni esqueleto. Si falla, sigue el arquitecto. `arquitecto_economico: false` lo apaga.
+- **Cambio chico sin arquitecto (`cambioChico`, `juezDiceChico`, `planearDirecto`):** con `ARCHITECTURE.md` en la base y sin retirados, un modelo barato (liviana, esfuerzo bajo) juzga si el pedido es chico (1 a 3 tareas sobre lo existente) o complejo; mide el trabajo, no el largo del texto. Si es chico, planifica el modelo medio en una sola llamada: sin cuarto, capturas, suite base ni esqueleto. Red por código: si ese plan pide más de 3 tareas o más de 8 archivos (`planDemasiado`), se descarta y sigue el arquitecto. Si el juez no responde, decide el largo (1500 caracteres sin `Assumption:`). `arquitecto_economico: false` lo apaga.
 - **Relevo de proveedor para el arquitecto (`relevoArquitecto`):** si su proveedor rechaza (429, tope de gasto, sin saldo), el esqueleto sigue con el modelo más fuerte de otro proveedor de `modelos:`, sobre lo ya escrito en el cuarto, en vez de morir.
 - **Prueba vieja roja corta al primer intento (`pruebasViejasRojas`):** si el agente intentó cambiar una prueba que ya existía, fuera de su alcance, y la salida la nombra, la tarea se detiene con la pregunta para el humano en vez de repetir intentos.
 - **Pruebas JS y pytest reconocidas como pruebas viejas (`pruebasConocidas`):** `*.test.js`, `*.spec.tsx`, `*_test.py` y similares vuelven si el agente las borra. No se vedan en la esclusa.

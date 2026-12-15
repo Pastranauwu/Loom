@@ -31,7 +31,7 @@ What code enforces, so you do not need to ask for it in prompts:
    Ask the map before reading code: open a file only once the map told you which one, and explain the architecture from it.
 2. Interview the human about edge cases, failures and limits they did not mention. `loom_spec_guide` has the format.
    Settle every answer as a requirement or rule. Mark the ones the human did not answer with `Assumption:`.
-3. `loom_spec_write`: validate and write `loom.spec.yml`. Then `loom_apply_dry_run`: format and ids, no tokens spent. It also prints the plan route (`plan route:` small change or architect, and why): tell the human in one line before `loom_apply`.
+3. `loom_spec_write`: validate and write `loom.spec.yml`. Then `loom_apply_dry_run`: format and ids, no tokens spent. It also prints the plan route (`plan route:` architect, or a cheap size judge decides on apply), and why: tell the human in one line before `loom_apply`.
 4. `loom_apply`: plans the contracts without running them (heavy, detached). Wait with `loom_board` `wait: 600` until the tasks appear.
    Before writing, the architect says in up to 3 lines what it will build (`el arquitecto hará:` in the log): tell the human
    in one or two plain lines. If it has questions, `loom_apply` stops with them before writing anything. Answer what the
