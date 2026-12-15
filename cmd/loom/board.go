@@ -24,6 +24,7 @@ type boardRow struct {
 	Titulo     string     `json:"titulo"`
 	Estado     string     `json:"estado"`
 	Detalle    string     `json:"detalle,omitempty"`
+	Consulta   string     `json:"consulta,omitempty"` // lo que pregunta el agente de una detenida
 	Weight     string     `json:"weight,omitempty"`
 	Exposes    []string   `json:"exposes,omitempty"`
 	MaxRetries int        `json:"max_retries,omitempty"`
@@ -43,6 +44,16 @@ func newBoardCmd() *cobra.Command {
 	// la ventana flotante de loom ide (F3) lo pide: ahí el plasma parpadea
 	cmd.Flags().BoolVar(&quieto, "still", false, "fondo liso, sin animación")
 	return cmd
+}
+
+// enUnaLinea junta s en una línea de hasta max runas: el delta del tablero
+// que lee el conductor va a una línea por tarea.
+func enUnaLinea(s string, max int) string {
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) <= max {
+		return string(r)
+	}
+	return string(r[:max]) + "…"
 }
 
 func runBoard(quieto bool) error {
@@ -101,6 +112,9 @@ func runBoard(quieto bool) error {
 		}
 		if s.Estado == state.Lista && s.Aviso != "" {
 			row.Detalle = "⚠ " + s.Aviso
+		}
+		if s.Estado == state.Detenida {
+			row.Detalle, row.Consulta = enUnaLinea(s.Pregunta, 400), s.Consulta
 		}
 		switch s.Estado {
 		case state.Lista:
@@ -230,7 +244,7 @@ func reintentarTarea(root, id string) error {
 	// volver a pendiente es lo que hace que `run` la recoja; el cuarto y
 	// su rama siguen ahí, así que el agente arranca viendo lo que ya
 	// escribió en vez de rehacerlo y pagar los mismos tokens otra vez
-	if err := state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit}); err != nil {
+	if err := state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit, Sesion: st.Sesion, UltimoTurno: st.UltimoTurno}); err != nil {
 		return err
 	}
 	out.Line(idioma.T("· %s vuelve a la cola · se reusa su cuarto y su trabajo parcial"), id)

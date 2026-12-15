@@ -14,6 +14,8 @@ import (
 type logsResult struct {
 	ID       string         `json:"id"`
 	Estado   string         `json:"estado"`
+	Motivo   string         `json:"motivo,omitempty"`
+	Consulta string         `json:"consulta,omitempty"`
 	Intentos []loop.Attempt `json:"intentos"`
 }
 
@@ -45,12 +47,12 @@ func runLogs(id string) error {
 		return err
 	}
 
-	if err := out.Data(logsResult{ID: id, Estado: st.Estado, Intentos: attempts}); err != nil {
+	if err := out.Data(logsResult{ID: id, Estado: st.Estado, Motivo: st.Pregunta, Consulta: st.Consulta, Intentos: attempts}); err != nil {
 		return err
 	}
 
 	out.Line(idioma.T("%s · estado: %s"), id, st.Estado)
-	if len(attempts) == 0 {
+	if len(attempts) == 0 && st.Pregunta == "" {
 		out.Line(idioma.T("sin intentos · la tarea todavía no corre"))
 		return nil
 	}

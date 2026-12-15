@@ -223,6 +223,9 @@ type Outcome struct {
 	// escalera a qwen-max pagó el 95% de la corrida contra una prueba
 	// que no existía.
 	NoEscalar bool `json:"no_escalar,omitempty"`
+	// Consulta es la pregunta con que el agente cerró un rojo: la tarea se
+	// detiene y, contestada con `loom answer`, sigue en su misma sesión.
+	Consulta string `json:"consulta,omitempty"`
 	// Infra marca que el agente nunca llegó al modelo (credencial, cuota
 	// de un momento, red): no es un rojo de la tarea. Quien llama releva
 	// a otro proveedor o la deja pendiente.
@@ -338,14 +341,22 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		motivo := fmt.Sprintf(idioma.T("%d intentos pagados sin verde, contando ediciones del contrato · la tarea necesita una decisión del humano: dividirla, cambiar el spec o quitarla"), total)
 		return Outcome{Intentos: 0, UltimoError: motivo, Pregunta: motivo, NoEscalar: true}, nil
 	}
-	if usados := intentosPagados(previos, contratoEditado(o.Root, o.Task.ID), arbolBase); usados >= tope {
+	// una respuesta del humano cambia lo que el agente sabe, como editar el
+	// contrato: el tope por edición y el "sin progreso" cuentan desde ahí
+	respuestas, contestado := respuestasPara(o.Root, o.Task.ID)
+	desde := contratoEditado(o.Root, o.Task.ID)
+	if contestado.After(desde) {
+		desde = contestado
+	}
+	porLeer := respuestas != "" && intentosPagados(previos, contestado, "") == 0
+	if usados := intentosPagados(previos, desde, arbolBase); usados >= tope {
 		motivo := fmt.Sprintf(idioma.T("tope de %d intentos agotado · edita %s (listo_cuando, tocar_solo o notas) y reintenta"), tope, o.Task.ID)
 		return Outcome{Intentos: 0, UltimoError: motivo, Pregunta: motivo, NoEscalar: true}, nil
 	} else if tope-usados < limite {
 		limite = tope - usados
 	}
 
-	falloPrevio := falloAnterior(previos, contratoEditado(o.Root, o.Task.ID), arbolBase, o.Model)
+	falloPrevio := falloAnterior(previos, desde, arbolBase, o.Model)
 
 	// el latido es el único estado en vivo: attempts.jsonl no se escribe
 	// hasta que el intento termina, y un intento puede durar veinte
@@ -544,7 +555,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 			antes = h
 		}
 
-		completo := promptPara(o.Task, o.Interfaces, o.Constitucion, o.Skills, o.SkillsContenido, prevErr, len(o.PatronesPrueba) == len(fijas)) + alcancePara(o.Room.Path)
+		completo := promptPara(o.Task, o.Interfaces, o.Constitucion, o.Skills, o.SkillsContenido, prevErr, len(o.PatronesPrueba) == len(fijas)) + respuestas + alcancePara(o.Room.Path)
 		req := Request{
 			RoomPath:     o.Room.Path,
 			Prompt:       completo,
@@ -558,6 +569,9 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		reanudado := puedeReanudar(o, sesion, ultimoTurno)
 		if reanudado {
 			req.Sesion, req.Prompt = sesion, promptContinuar(prevErr)
+			if intento == 1 && porLeer {
+				req.Prompt += "\n" + respuestas
+			}
 		}
 		inicioAgente := time.Now()
 		res, agentErr := o.Agent.Run(ctx, req)
@@ -896,6 +910,13 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 				motivo += " · detalle en " + logRel
 			}
 			return Outcome{Verde: false, Intentos: intento, UltimoError: a.ErrorAgente, Pregunta: motivo, Infra: true}, nil
+		}
+
+		// el agente preguntó: repetir sin respuesta paga el mismo bloqueo.
+		// Cuarto, wip: y sesión quedan para continuar cuando la tenga.
+		if q := consultaDelAgente(res.Text); q != "" {
+			motivo := fmt.Sprintf(idioma.T("el agente pregunta: %s · contesta con loom answer %s \"<respuesta>\" y loom run la continúa"), q, o.Task.ID)
+			return Outcome{Intentos: intento, UltimoError: resumenFallo(o.Task.ListoCuando, code, salida), Pregunta: motivo, Consulta: q, NoEscalar: true}, nil
 		}
 
 		// un intento que no dejó nada dentro del alcance deja el código

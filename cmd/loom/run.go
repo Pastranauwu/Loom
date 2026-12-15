@@ -1438,7 +1438,7 @@ func correrUno(ctx context.Context, root string, cfg config.Config, ex executor.
 	_ = state.Save(root, state.State{
 		ID: t.ID, Estado: state.Detenida, Intentos: outcome.Intentos,
 		Rama: r.Rama, Puerto: r.Puerto, Commit: r.Commit,
-		UltimoError: outcome.UltimoError, Pregunta: outcome.Pregunta,
+		UltimoError: outcome.UltimoError, Pregunta: outcome.Pregunta, Consulta: outcome.Consulta,
 		Sesion: outcome.Sesion, UltimoTurno: outcome.UltimoTurno,
 	})
 	return runResult{ID: t.ID, Titulo: t.Titulo, Estado: "detenida", Intentos: outcome.Intentos, Motivo: outcome.Pregunta, Tokens: tokens}

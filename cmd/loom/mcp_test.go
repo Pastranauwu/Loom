@@ -225,12 +225,12 @@ if [ $n -ge 3 ]; then echo '{"listo":[{"id":"T-001","titulo":"a"}]}'; else echo 
 }
 
 func TestAlertasBoardCallaElAvance(t *testing.T) {
-	delta := "T-001 en_curso · intento 2 · verificando\nT-002 pendiente→en_curso\nT-003 en_curso→listo\nT-004 en_curso→detenido · agotó 3 intentos\nT-005 removed"
+	delta := "T-001 en_curso · intento 2 · verificando\nT-002 pendiente→en_curso\nT-003 en_curso→listo\nT-004 en_curso→detenido · agotó 3 intentos\nT-005 removed\nT-006 en_curso→detenido · its agent asks: ¿a o b?"
 	al := alertasBoard(delta)
 	if strings.Contains(al, "T-001") || strings.Contains(al, "T-002") {
 		t.Errorf("el avance no es alerta:\n%s", al)
 	}
-	for _, quiere := range []string{"T-003 en_curso→listo", "T-004 en_curso→detenido", "loom_task_logs T-004", "T-005 removed"} {
+	for _, quiere := range []string{"T-003 en_curso→listo", "T-004 en_curso→detenido", "loom_task_logs T-004", "T-005 removed", "loom_answer with task T-006"} {
 		if !strings.Contains(al, quiere) {
 			t.Errorf("falta %q en:\n%s", quiere, al)
 		}
@@ -266,6 +266,22 @@ if [ $n -ge 6 ]; then echo '{"detenido":[{"id":"T-001","titulo":"a","detalle":"a
 	out, err := board.Call(map[string]any{"dir": dir, "wait": float64(5)})
 	if err != nil || !strings.HasPrefix(out, "ALERT") || !strings.Contains(out, "en_curso→detenido") || strings.Contains(out, "intento 2") {
 		t.Fatalf("wait debe saltarse los intentos y volver con la alerta: %q %v", out, err)
+	}
+}
+
+// La pregunta del agente llega al conductor entera y en una línea.
+func TestBoardDeltaLlevaLaPregunta(t *testing.T) {
+	raw := `{"detenido":[{"id":"T-001","titulo":"a","detalle":"el agente pregunta","consulta":"¿archivar\no borrar?"}]}`
+	got, err := boardDelta(t.TempDir(), raw, false)
+	if err != nil || got != "T-001 detenido a · its agent asks: ¿archivar o borrar?" {
+		t.Fatalf("delta = %q %v", got, err)
+	}
+}
+
+func TestUltimasLineasConservaLosAvisosDelPlan(t *testing.T) {
+	got := ultimasLineas("· plan: casi en fila\nruido\n" + strings.Repeat("tarea\n", 12))
+	if len(got) != 13 || got[0] != "· plan: casi en fila" || got[1] != "tarea" {
+		t.Fatalf("líneas = %q", got)
 	}
 }
 

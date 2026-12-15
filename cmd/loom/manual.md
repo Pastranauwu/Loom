@@ -37,12 +37,16 @@ What code enforces, so you do not need to ask for it in prompts:
    in one or two plain lines. If it has questions, `loom_apply` stops with them before writing anything. Answer what the
    spec or the interview already settles with `loom_answer`; ask the human only the rest, in one short message. Then
    `loom_apply` again: the architect continues the same session, so nothing it read is paid twice.
+   If loom says the spec changed in a single requirement and it is a few lines, `loom_stop` and do it with `loom_patch`: no architect, no builders.
+   If it warns that the plan is almost a chain, more agents will not speed it up: drop with `loom_task_set` `depends_on` the dependencies that are not real.
 5. For each task, `loom_task_show` and then `loom_task_set`. Keep `only_touch` as narrow as the task allows. Put secrets,
    config and other modules in `dont_touch`. Set `weight` and `max_retries` by risk, and `depends_on` and `exposes` where one task feeds another.
 6. Say what you are about to launch, then `loom_run`. Follow it with `loom_board` `wait: 600` in a loop until the run ends: it sleeps through progress and returns only on an UPDATE (a task finished) or an ALERT (a task stopped and needs you), or when the run ended. A stopped task comes with its reason; read `loom_task_logs` and fix the contract, do not relaunch blind.
+   If the line says `its agent asks:`, answer with `loom_answer` (`task: T-00N`, one answer), then `loom_run`: the agent continues its session and its code. Settle it from the spec; ask the human only what the spec does not say. The answer does not widen the scope: if it needs other files, `loom_task_set` too.
    Do not poll: each call re-reads your whole context, and a run polled every minute costs more than its agents. `loom_log` only when a task goes red.
 7. Red task: read `loom_task_logs <id>` before anything else. Fix the contract (`loom_task_set`), then `loom_run` with `retry`.
-   Rerunning the same contract unchanged burns attempts: the cap is per task and resets only when the contract changes.
+   A task stops on its own when two attempts in a row end in the same failure: the reason names the test and what the agent said last.
+   Rerunning the same contract unchanged stops at the first attempt that changes nothing; the cap is per task and resets only when the contract changes or its agent gets an answer.
 8. Before calling interface work done, open `.loom/runs/<id>/visual-*/` yourself.
 9. `loom_ship` with `dry_run` first (gate only), then `all` for one PR. Use `release` or `tag` only for a formal release:
    they also build the docker images.
@@ -80,13 +84,13 @@ follow them with `loom_board` and `loom_log`. They spend the human's quota, so a
 | `loom_apply`* | Turn the spec into contracts without running them. |
 | `loom_board` | See the task board. The first call lists everything; later calls return only changes. `full` lists everything again. `wait` (seconds, max 600) sleeps until an UPDATE (a task finished), an ALERT (a task stopped and needs you), or the run ended; attempts and phases do not wake you. |
 | `loom_ps` | List active tasks with agent and branch. |
-| `loom_answer` | Answer the architect's questions, one per question in order (empty = its default), then `loom_apply` again. |
+| `loom_answer` | Answer the architect's questions, one per question in order (empty = its default), then `loom_apply` again. With `task`, answer a stopped task whose agent asked, then `loom_run`. |
 | `loom_task_show` | Read one contract. |
 | `loom_task_set` | Change one contract before it runs: only_touch, dont_touch, exposes, weight (light\|medium\|heavy), max_retries, depends_on, network, skills. Omitted fields stay as they are. |
 | `loom_patch` | Fast path for a small change you make yourself: `edits` (path, old, new: exact replacement, `old` must appear once; empty `old` creates the file), `check` (the command that proves it) and `message` (Conventional Commit). Green commits on the current branch with trailer `Agent: conductor`; red undoes everything and returns the output. At most 5 edits and 6 KB: bigger is a task, write it in the spec. Refuses while green tasks are unshipped (ship first) and on files with uncommitted changes. The human approves each call. |
 | `loom_skills` | The skill dictionary: what each skill is for, which roles get it by default, which are yours and which are installed. |
 | `loom_check` | Run one task's done_when and report. |
-| `loom_task_logs` | See every attempt of a task: what the agent did and why it failed. |
+| `loom_task_logs` | See every attempt of a task: what the agent did and why it failed, plus why it stopped (`motivo`) and the question its agent asks (`consulta`). |
 | `loom_run`* | Run pending tasks. `agents` sets parallelism, `retry` revives stopped tasks and reuses their work. |
 | `loom_up`* | Plan and run from a request or the spec. `ship` opens the PR at the end. |
 | `loom_stop` | Stop the run (run, up, apply) or the delivery (ship) and its agents. |

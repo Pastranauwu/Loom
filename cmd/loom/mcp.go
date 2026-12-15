@@ -64,7 +64,7 @@ var manualAgentes string
 // get the same role the loom ide prompt gives claude.
 const instruccionesMCP = `loom turns a spec into verified code: it plans tasks and runs coding agents in isolated git worktrees, and only what passes its done_when command ships. You are the tech lead: interview the human, write the spec, set each task's permissions, launch and watch. The builders write the code, not you, unless the human asks you to fix something yourself: then do it, never refuse citing loom (loom_manual, "Hand fixes"). A small change (a few lines, one commit) does not need a spec: loom_patch applies it, runs your check and commits if green.
 Workflow: loom_map → interview (loom_spec_guide) → loom_spec_write → loom_apply_dry_run → loom_apply (if the architect asks, loom_answer and apply again) → loom_task_show/loom_task_set per task → loom_run → loom_board with wait: 600 (never poll: each call re-reads your whole context) → loom_ship (dry_run first) → loom_archive when ship all passed: one spec is one version.
-Heavy tools (apply, up, run, ship, redteam, heal) spend the human's quota and run detached: say what you launch first. A red task: read loom_task_logs before retrying. Only tasks whose loom_task_show says tests_by examiner ban test paths: never strip them otherwise, never commit a task's tests to the base branch, never edit .loom/state by hand. loom_wrap turns a CLI, cURL, HAR capture or OpenAPI spec into bridge_* tools in this server.
+Heavy tools (apply, up, run, ship, redteam, heal) spend the human's quota and run detached: say what you launch first. A red task: read loom_task_logs before retrying; rerunning it unchanged stops at the first attempt. A stopped task whose agent asks: loom_answer with task, then loom_run: it continues where it was. Only tasks whose loom_task_show says tests_by examiner ban test paths: never strip them otherwise, never commit a task's tests to the base branch, never edit .loom/state by hand. loom_wrap turns a CLI, cURL, HAR capture or OpenAPI spec into bridge_* tools in this server.
 Before reading code, ask the map: loom_map (format: tree) for the whole architecture, loom_map with module for one module (purpose, layer, what it depends on, who uses and tests it, every file with its API). Open a file only once the map told you which one, and explain the architecture to the human from the map.
 Call loom_manual once for the full guide before your first heavy tool.`
 
@@ -272,7 +272,7 @@ func mcpTools(exe string) []mcp.Tool {
 			}},
 		quick("loom_ps", "Tasks with state, agent and branch.", nil, fixed("ps", "--json")),
 		quick("loom_check", "Run the done-when command of one task and report.", map[string]string{"id": "string:task id, e.g. T-001"}, withID("check", "--json"), "id"),
-		quick("loom_task_logs", "Attempts of one task: what each agent tried and why it failed.", map[string]string{"id": "string:task id"}, withID("logs", "--json"), "id"),
+		quick("loom_task_logs", "Attempts of one task: what each agent tried, why it failed, why it stopped (motivo) and the question its agent asks, if any (consulta: reply with loom_answer, task).", map[string]string{"id": "string:task id"}, withID("logs", "--json"), "id"),
 		quick("loom_doctor", "Check git, config, executors, models and keys.", nil, fixed("doctor", "--json")),
 		quick("loom_usage", "Token and budget usage per window.", nil, fixed("usage", "--json")),
 		quick("loom_standup", "Standup computed from the run artifacts.", nil, fixed("standup", "--json")),
@@ -316,14 +316,17 @@ func mcpTools(exe string) []mcp.Tool {
 				return runQuick(exe, dir, args)
 			}},
 		quick("loom_status", "One line on branches: base branch and its tip, the _integra tip and how far ahead it is, green tasks not shipped yet, pending and stopped ones. Check it before ship or when branches confuse you.", nil, fixed("status", "--json")),
-		{Name: "loom_answer", Description: "Answer the architect's questions (loom_apply stops with them before writing anything). One answer per question, in order; empty = its default. Settle what you can yourself; ask the human only what you cannot. Then call loom_apply again: the architect continues its same session.",
-			Schema: schema(map[string]string{"answers": "array:one answer per question"}, "answers"),
+		{Name: "loom_answer", Description: "Answer the architect's questions (loom_apply stops with them before writing anything). One answer per question, in order; empty = its default. Settle what you can yourself; ask the human only what you cannot. Then call loom_apply again: the architect continues its same session. Also answers a stopped task whose agent asked a question: pass task and one answer, then call loom_run: the agent continues its same session and code. An answer does not widen the scope: if the task needs other files, use loom_task_set too.",
+			Schema: schema(map[string]string{"answers": "array:one answer per question", "task": "string:task id (T-00N) when a stopped task asks; omit for the architect"}, "answers"),
 			Call: func(a map[string]any) (string, error) {
 				dir, err := projectDir(a)
 				if err != nil {
 					return "", err
 				}
 				args := []string{"answer", "--json", "--"}
+				if id, _ := a["task"].(string); id != "" {
+					args = append(args, id)
+				}
 				if l, ok := a["answers"].([]any); ok {
 					for _, x := range l {
 						args = append(args, fmt.Sprint(x))
@@ -678,7 +681,13 @@ func runDetached(exe, dir string, args []string) (string, error) {
 		}
 		return strings.TrimSpace(string(out)), nil
 	case <-time.After(2 * time.Second):
-		return fmt.Sprintf("started · pid %d · log %s · wait with loom_board wait: 600, tail with loom_log", cmd.Process.Pid, name), nil
+		msg := fmt.Sprintf("started · pid %d · log %s · wait with loom_board wait: 600, tail with loom_log", cmd.Process.Pid, name)
+		// lo que ya dijo (p. ej. que el cambio cabe en loom_patch) sirve
+		// ahora, con tiempo de parar, no al terminar
+		if b, _ := os.ReadFile(log); len(strings.TrimSpace(string(b))) > 0 {
+			msg += "\n" + strings.Join(ultimasLineas(string(b)), "\n")
+		}
+		return msg, nil
 	}
 }
 
@@ -715,11 +724,21 @@ func terminoVuelo(dir string) string {
 		estado = "failed: " + v.err.Error()
 	}
 	b, _ := os.ReadFile(v.log)
-	lineas := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lineas) > 12 {
-		lineas = lineas[len(lineas)-12:]
+	return fmt.Sprintf("\n%s ended (%s) · last lines:\n%s", filepath.Base(v.log), estado, strings.Join(ultimasLineas(string(b)), "\n"))
+}
+
+// ultimasLineas son las 12 últimas del log más los avisos del plan que
+// quedaron arriba: con más de una docena de tareas, la lista los tapaba.
+func ultimasLineas(log string) []string {
+	lineas := strings.Split(strings.TrimSpace(log), "\n")
+	corte := max(len(lineas)-12, 0)
+	var out []string
+	for _, l := range lineas[:corte] {
+		if strings.HasPrefix(l, "· plan: ") {
+			out = append(out, l)
+		}
 	}
-	return fmt.Sprintf("\n%s ended (%s) · last lines:\n%s", filepath.Base(v.log), estado, strings.Join(lineas, "\n"))
+	return append(out, lineas[corte:]...)
 }
 
 var (
@@ -734,6 +753,9 @@ var (
 // esperaBoard es cada cuánto mira el tablero un loom_board con wait. Var para pruebas.
 var esperaBoard = 5 * time.Second
 
+// agentePregunta abre el detalle de una tarea detenida que espera respuesta.
+const agentePregunta = "its agent asks: "
+
 func boardDelta(dir, raw string, full bool) (string, error) {
 	var cols map[string][]map[string]any
 	if err := json.Unmarshal([]byte(raw), &cols); err != nil {
@@ -745,6 +767,9 @@ func boardDelta(dir, raw string, full bool) (string, error) {
 		for _, f := range filas {
 			id, _ := f["id"].(string)
 			detalle, _ := f["detalle"].(string)
+			if q, _ := f["consulta"].(string); q != "" {
+				detalle = agentePregunta + enUnaLinea(q, 800)
+			}
 			ahora[id] = estado + "|" + detalle
 			titulos[id], _ = f["titulo"].(string)
 		}
@@ -818,7 +843,11 @@ func alertasBoard(delta string) string {
 		case "en_curso":
 			continue
 		case "detenido":
-			l += " · needs you: loom_task_logs " + campos[0]
+			if strings.Contains(l, " · "+agentePregunta) {
+				l += " · needs you: loom_answer with task " + campos[0] + ", then loom_run"
+			} else {
+				l += " · needs you: loom_task_logs " + campos[0]
+			}
 		}
 		out = append(out, l)
 	}

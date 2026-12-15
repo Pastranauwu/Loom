@@ -194,6 +194,7 @@ const Base = `How to work:
 - Implement what the contract asks, nothing outside your scope.
 - Run only the tests of what you touch, and done_when at the end. Never the whole project suite: loom runs it on the integrated set, and everything a command prints stays in your context and is paid again on every later turn. Cut long output (| tail -n 40) and do not print whole diffs or logs.
 - Commit your work on the current branch.
+- If the contract contradicts itself or the repo, or leaves open a decision you cannot make, do not guess or keep retrying: commit what is done and end your reply with one line "QUESTION: <the question and the option you recommend>". loom stops, gets the answer and continues this conversation. Never ask what the contract or the repo already settles.
 - Do not narrate what you do: act. Keep the final reply short.
 
 Code is machine IR: the human audits the contracts (spec, DNA, exposes), not function bodies; the compiler and the tests are the readers.

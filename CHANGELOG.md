@@ -4,12 +4,16 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- **Un agente bloqueado pregunta y continúa (`consultaDelAgente`, `loom answer T-00N "…"`):** si cierra un intento rojo con una línea `QUESTION:`, la tarea se detiene en ese intento. Con la respuesta vuelve a pendiente y `loom run` la sigue con el mismo cuarto y la misma sesión; si la sesión ya no sirve, va el prompt entero con la respuesta. En MCP es `loom_answer` con `task`.
+- **La tecla `r` del tablero conserva la sesión del agente (`reintentarTarea`):** antes la borraba y el reintento reenviaba todo el prompt.
 - **El mismo fallo dos veces corta la tarea (`loop.Run`, `sinTiempos`):** dos intentos seguidos con la misma salida roja terminan ahí aunque el código haya cambiado, sin contar duraciones ni horas. El motivo nombra la prueba que el agente no puede tocar y lo último que dijo.
 - **Relanzar sin cambiar nada corta en el primer intento (`falloAnterior`):** con el mismo modelo, la misma base y el contrato sin editar, un intento que no deja cambios y vuelve al mismo rojo ya no abre otro.
 - **El arquitecto no repite los mismos problemas (`planearEsqueleto`):** si una corrección devuelve la misma lista, sube al modelo de respaldo o termina.
 - **Las capturas de la base se reusan (`capturasDeBase`):** replanear o retomar sobre el mismo commit y las mismas pantallas no vuelve a tomarlas.
 - **Aviso de plan en fila (`serial_plan`, `spec.EnFila`):** un plan que es casi una cadena no aprovecha varios agentes. Se avisa, y el arquitecto recibe el plano una vez para separar lo que no depende entre sí.
 - **Sugerencia de `loom_patch` (`planearRequirements`, MCP):** un solo requerimiento nuevo o cambiado avisa que un cambio de pocas líneas puede ir directo, sin arquitecto ni agentes.
+
+- **El conductor ve todo esto por MCP (`boardDelta`, `alertasBoard`, `ultimasLineas`):** `loom_board` trae el motivo de cada tarea detenida y la pregunta de su agente con la llamada que la contesta; `loom_task_logs` suma `motivo` y `consulta`; al lanzar un comando pesado vuelve lo que ya dijo su log, y al terminar, los avisos del plan. En la terminal, `loom board` y `loom logs` muestran lo mismo.
 
 ## v2.14.1 (14 dic 2026)
 

@@ -17,6 +17,8 @@ import (
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/plan"
+	"github.com/Pastranauwu/loom/internal/state"
+	"github.com/Pastranauwu/loom/internal/task"
 	"github.com/Pastranauwu/loom/internal/tui"
 )
 
@@ -145,12 +147,15 @@ func consultarArquitecto(ctx context.Context, root, id string, ex executor.Execu
 
 func newAnswerCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "answer [respuesta...]",
-		Short: "contesta las preguntas del arquitecto; vacío o faltante = su default",
+		Use:   "answer [T-00N] [respuesta...]",
+		Short: "contesta al arquitecto, o a una tarea detenida que preguntó; vacío o faltante = su default",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := projectRoot()
 			if err != nil {
 				return err
+			}
+			if len(args) > 0 && task.ValidID(args[0]) {
+				return contestarTarea(root, args[0], strings.Join(args[1:], " "))
 			}
 			p, c, err := consultaPendiente(root)
 			if err != nil {
@@ -168,6 +173,33 @@ func newAnswerCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// contestarTarea guarda la respuesta a la pregunta de un agente y deja su
+// tarea pendiente con el mismo cuarto y la misma sesión: `loom run` la
+// continúa en vez de empezarla de nuevo.
+func contestarTarea(root, id, respuesta string) error {
+	st, err := state.Get(root, id)
+	if err != nil {
+		return err
+	}
+	if st.Estado != state.Detenida || st.Consulta == "" {
+		return fmt.Errorf(idioma.T("%s no tiene una pregunta pendiente · mira por qué paró con loom logs %s"), id, id)
+	}
+	if respuesta = strings.TrimSpace(respuesta); respuesta == "" {
+		respuesta = "(use the option you recommended)"
+	}
+	if err := loop.GuardarRespuesta(root, id, st.Consulta, respuesta); err != nil {
+		return err
+	}
+	if err := state.Save(root, state.State{ID: id, Estado: state.Pendiente, Rama: st.Rama, Puerto: st.Puerto, Commit: st.Commit, Sesion: st.Sesion, UltimoTurno: st.UltimoTurno}); err != nil {
+		return err
+	}
+	if err := out.Data(map[string]any{"id": id, "pregunta": st.Consulta, "respuesta": respuesta}); err != nil {
+		return err
+	}
+	out.Line(idioma.T("✓ respuesta guardada · loom run continúa %s donde quedó"), id)
+	return nil
 }
 
 // consultaPendiente es la última consulta con preguntas sin contestar.
