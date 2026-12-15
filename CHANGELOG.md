@@ -4,6 +4,8 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.15.0 (14 dic 2026)
+
 - **Un agente bloqueado pregunta y continúa (`consultaDelAgente`, `loom answer T-00N "…"`):** si cierra un intento rojo con una línea `QUESTION:`, la tarea se detiene en ese intento. Con la respuesta vuelve a pendiente y `loom run` la sigue con el mismo cuarto y la misma sesión; si la sesión ya no sirve, va el prompt entero con la respuesta. En MCP es `loom_answer` con `task`.
 - **La tecla `r` del tablero conserva la sesión del agente (`reintentarTarea`):** antes la borraba y el reintento reenviaba todo el prompt.
 - **El mismo fallo dos veces corta la tarea (`loop.Run`, `sinTiempos`):** dos intentos seguidos con la misma salida roja terminan ahí aunque el código haya cambiado, sin contar duraciones ni horas. El motivo nombra la prueba que el agente no puede tocar y lo último que dijo.
