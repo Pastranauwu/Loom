@@ -15,10 +15,12 @@ func rutaAvance(root string) string { return filepath.Join(config.Dir(root), "av
 
 // AnotarAvance deja en .loom/avance.log el título y cada avance del
 // planificador o del arquitecto, para que el panel de `loom ide` (otro
-// proceso) muestre qué pasa mientras aún no hay tareas. cerrar lo borra.
-// Sin root o sin poder escribir, no anota nada.
+// proceso) muestre qué pasa mientras aún no hay tareas. Se anidan: cerrar
+// devuelve lo que había al abrir (la etapa de fuera sigue en el panel) o
+// lo borra si no había nada. Sin root o sin poder escribir, no anota nada.
 func AnotarAvance(root, titulo string) (anotar func(string), cerrar func()) {
 	ruta := rutaAvance(root)
+	previo := strings.Join(leerAvance(root, 1<<30), "\n")
 	if root == "" || os.WriteFile(ruta, []byte(titulo+"\n"), 0o644) != nil {
 		return func(string) {}, func() {}
 	}
@@ -32,7 +34,11 @@ func AnotarAvance(root, titulo string) (anotar func(string), cerrar func()) {
 				f.Close()
 			}
 		}, func() {
-			_ = os.Remove(ruta)
+			if previo == "" {
+				_ = os.Remove(ruta)
+				return
+			}
+			_ = os.WriteFile(ruta, []byte(previo+"\n"), 0o644)
 		}
 }
 

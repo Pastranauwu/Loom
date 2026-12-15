@@ -196,9 +196,14 @@ const (
 // suite en la base y verifica en rondas: para un cambio chico costaba más
 // que la tarea misma. arquitecto_economico: false la apaga. No exige plan
 // previo: archive lo borra.
+// forzarArquitecto lo pone `apply --arquitecto`: el humano ya vio que la
+// vía barata no alcanza (un rehecho de algo que salió mal) y no se le
+// pregunta al juez.
+var forzarArquitecto bool
+
 func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
 	n, _ := largoCambio(d)
-	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && len(d.retirados) == 0
+	return !forzarArquitecto && cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && len(d.retirados) == 0
 }
 
 // juezDiceChico pregunta a un modelo barato, con el pedido y
@@ -219,7 +224,11 @@ func juezDiceChico(root string, cfg config.Config, arquitectura, pedido string, 
 	var motivo string
 	if err == nil {
 		var resp string
-		resp, err = generadorPlan{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, effort: "low"}.Generar(context.Background(), promptJuez(arquitectura, pedido))
+		err = esperarPlan("juez del tamaño · "+modelo, func(avance func(string)) error {
+			var e error
+			resp, e = generadorPlan{ex: ejecutorPara(ex, modelo), modelo: modelo, root: root, effort: "low", avance: avance}.Generar(context.Background(), promptJuez(arquitectura, pedido))
+			return e
+		})
 		if err == nil {
 			chico, motivo, err = leerJuicio(resp)
 		}
@@ -327,6 +336,8 @@ func viaPlan(root string, s *spec.Spec) string {
 	}
 	var motivo string
 	switch {
+	case forzarArquitecto:
+		motivo = idioma.T("forzado con --arquitecto")
 	case !cfg.ArquitectoEconomico:
 		motivo = idioma.T("arquitecto_economico apagado")
 	case errArq != nil:

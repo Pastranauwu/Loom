@@ -52,6 +52,7 @@ Con --run (o -r), lanza inmediatamente la ejecución en paralelo (loom run).`,
 
 	cmd.Flags().StringVarP(&file, "file", "f", "", "ruta al archivo de especificación (.yml)")
 	cmd.Flags().BoolVarP(&runImmediately, "run", "r", false, "ejecuta las tareas inmediatamente tras aplicarlas")
+	cmd.Flags().BoolVar(&forzarArquitecto, "arquitecto", false, "planea con el arquitecto aunque el cambio parezca chico")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "valida la especificación sin escribir archivos en disco")
 
 	return cmd

@@ -75,6 +75,11 @@ func TestCambioChicoSinArquitecto(t *testing.T) {
 	if !cambioChico(cfg, true, uno) {
 		t.Error("un requerimiento nuevo sobre arquitectura previa: quiero vía corta")
 	}
+	forzarArquitecto = true
+	if cambioChico(cfg, true, uno) {
+		t.Error("con --arquitecto no hay vía corta")
+	}
+	forzarArquitecto = false
 	// una función chica partida en varias líneas, con supuestos: sigue chica
 	partida := delta{nuevos: []req{{ID: "R1", Texto: "P congela"}, {ID: "R2", Texto: "P otra vez sigue"}, {ID: "R3", Texto: "en pausa no hay audio"}, {ID: "R4", Texto: "Assumption: " + strings.Repeat("x", textoChico)}}, cambiados: []cambio{{ahora: req{ID: "R5", Texto: "sin teclas"}}}}
 	if !cambioChico(cfg, true, partida) {

@@ -27,6 +27,7 @@ var textos = map[string]string{
 	"el plan pide %d tareas, más de %d":                      "the plan asks for %d tasks, more than %d",
 	"el plan toca %d archivos, más de %d":                    "the plan touches %d files, more than %d",
 	"arquitecto_economico apagado":                           "arquitecto_economico off",
+	"forzado con --arquitecto":                               "forced with --arquitecto",
 	"la base no tiene %s":                                    "the base has no %s",
 	"%d requerimientos quitados":                             "%d requirements removed",
 	"solo supuestos o sin requerimientos nuevos":             "only assumptions or no new requirements",

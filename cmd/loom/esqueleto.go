@@ -28,6 +28,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/spec"
 	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
+	"github.com/Pastranauwu/loom/internal/tui"
 	"github.com/Pastranauwu/loom/internal/ventanas"
 )
 
@@ -153,10 +154,17 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	ctx := context.Background()
 	// Ensure y no Create: si una corrida anterior del arquitecto se cortó
 	// o no pasó la verificación, lo que escribió sigue ahí y se corrige
-	room.Aviso = func(m string) { out.Line("· %s …", m) }
+	// el panel de `loom ide` ve la preparación (cuarto, dependencias,
+	// capturas, suite) y lo que pasa entre correcciones, no solo al modelo
+	anotar, cerrar := tui.AnotarAvance(root, "arquitecto · prepara "+id)
+	defer cerrar()
+	room.Aviso = func(m string) { anotar(m); out.Line("· %s …", m) }
 	defer func() { room.Aviso = nil }()
 	// etapa anota en runs/_etapas/<id>.jsonl cuánto tardó cada paso del arquitecto
-	etapa := func(nombre string, desde time.Time) { state.Etapa(root, id, "arquitecto."+nombre, desde) }
+	etapa := func(nombre string, desde time.Time) {
+		state.Etapa(root, id, "arquitecto."+nombre, desde)
+		anotar(nombre + " · " + tui.Duracion(time.Since(desde)))
+	}
 	desde := time.Now()
 	soltarSinRastro(ctx, root, id)
 	r, err := room.Ensure(ctx, root, id, cfg.Base)
@@ -207,6 +215,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	// mira en el cuarto recién creado; uno retomado ya trae cambios
 	if sucio, _ := gitEn(r.Path, "status", "--porcelain"); guardada == "" && !pctx.EsVacio && strings.TrimSpace(cfg.Pruebas) != "" && strings.TrimSpace(sucio) == "" {
 		out.Line(idioma.T("· corriendo la suite en la base antes de planear · %s …"), cfg.Pruebas)
+		anotar("suite en la base · " + cfg.Pruebas)
 		desde = time.Now()
 		pd.SuiteRota = esqueleto.SuiteBase(ctx, r.Path, cfg.Pruebas, pruebaTimeout, room.Entorno(r.Path))
 		etapa("suite_base", desde)
@@ -347,7 +356,7 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 			problemas = append(problemas, err.Error())
 		} else {
 			problemas = append(problemas, esqueleto.Problemas(ctx, esqueleto.Verificacion{
-				Dir: r.Path, Base: r.Commit, Docker: !sinDocker, Zonas: zonas, Timeout: pruebaTimeout, Env: room.Entorno(r.Path),
+				Dir: r.Path, Base: r.Commit, Docker: !sinDocker, Zonas: zonas, Previo: previo, Timeout: pruebaTimeout, Env: room.Entorno(r.Path),
 			}, res)...)
 			etapa("verificacion", desde)
 			// sin script, la revisión visual solo ve cada ruta recién

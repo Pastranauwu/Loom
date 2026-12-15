@@ -284,7 +284,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
-		quick("loom_apply_dry_run", "Validate a spec (format, ids, rules) without planning or writing anything, and show the plan route (small change or architect, and why); it does not show tasks. Use loom_apply to get them.", map[string]string{"file": "string:spec path (defaults to loom.spec.yml)"},
+		quick("loom_apply_dry_run", "Validate a spec (format, ids, rules) without planning or writing anything, and show the plan route (a cheap model judges small change or architect; loom_apply with architect: true forces the architect); it does not show tasks. Use loom_apply to get them.", map[string]string{"file": "string:spec path (defaults to loom.spec.yml)"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"apply", "--dry-run", "--json"}
 				if f := str(a, "file"); f != "" {
@@ -415,10 +415,13 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return tailLog(dir, str(a, "name"), n, on(a, "full"))
 			}},
-		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. The architect takes minutes: for a change of a few lines use loom_patch instead. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear.",
-			map[string]string{"file": "string:spec path (defaults to loom.spec.yml)"},
+		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. The architect takes minutes: for a change of a few lines use loom_patch instead. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear. Pass architect: true to skip the cheap small-change route, e.g. when redoing work the human rejected.",
+			map[string]string{"file": "string:spec path (defaults to loom.spec.yml)", "architect": "boolean:plan with the architect even if the change looks small"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"apply"}
+				if on(a, "architect") {
+					args = append(args, "--arquitecto")
+				}
 				if f := str(a, "file"); f != "" {
 					args = append(args, "-f", f)
 				}

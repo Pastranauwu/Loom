@@ -110,6 +110,7 @@ func Prompt(p Pedido, c plan.Contexto) string {
 	b.WriteString(contexto(c))
 	if strings.TrimSpace(p.Previo) != "" {
 		b.WriteString("\n" + Documento + " already exists. Evolve it: add what is new, adjust what changes and do not rewrite what already works. Tasks are only for what is new or changes.\n")
+		b.WriteString("Edit its sections in place: what changes is rewritten where it lives. Never add a section per version, release or change (no \"v2\", \"changelog\", \"what's new\"): git keeps the history and every agent rereads this file. It may not grow past " + fmt.Sprint(TopeDocumento/1024) + " KB, or past its current size if it is already larger.\n")
 	}
 	if len(p.Capturas) > 0 {
 		if strings.HasSuffix(p.Capturas[0], ".txt") {
@@ -319,9 +320,36 @@ type Verificacion struct {
 	Docker bool // exigir compose.yaml y .dockerignore
 	// Zonas vedadas: lo que cae ahí sale de tocar_solo al repartir, así
 	// que no puede ser stub de ninguna tarea.
-	Zonas   []string
+	Zonas []string
+	// Previo es el Documento de la base: "" si no había.
+	Previo  string
 	Timeout time.Duration
 	Env     []string
+}
+
+// TopeDocumento es lo más que puede pesar el Documento: cada agente lo
+// relee por trozos en cada tarea, y uno que acumulaba una sección por
+// versión llegó a 65 KB.
+const TopeDocumento = 16 * 1024
+
+// seccionVersion es un encabezado que nombra una versión o un registro de
+// cambios: la historia va en git, no en el documento.
+var seccionVersion = regexp.MustCompile(`(?im)^#{1,6}\s.*(\bv\d+(\.\d+)*\b|\bversi[oó]n|changelog|what'?s new|novedades)`)
+
+// problemasDocumento revisa que el Documento se edite en su lugar: ni
+// secciones nuevas por versión ni crecer sin tope.
+func problemasDocumento(previo, nuevo string) []string {
+	var out []string
+	for _, h := range seccionVersion.FindAllString(nuevo, -1) {
+		if !strings.Contains(previo, h) {
+			out = append(out, fmt.Sprintf("%s adds the section %q: merge it into the sections it changes; git keeps the history", Documento, strings.TrimSpace(h)))
+		}
+	}
+	if len(nuevo) > TopeDocumento && len(nuevo) > len(previo) {
+		tope := max(TopeDocumento, len(previo))
+		out = append(out, fmt.Sprintf("%s weighs %d KB: condense it to %d KB or less (rewrite sections, drop what the code already says)", Documento, len(nuevo)/1024, tope/1024))
+	}
+	return out
 }
 
 // Problemas verifica el plano sin ningún modelo. Vacío es listo para
@@ -330,8 +358,10 @@ type Verificacion struct {
 func Problemas(ctx context.Context, v Verificacion, r Resultado) []string {
 	dir := v.Dir
 	var out []string
-	if _, err := os.Stat(filepath.Join(dir, Documento)); err != nil {
+	if doc, err := os.ReadFile(filepath.Join(dir, Documento)); err != nil {
 		out = append(out, "missing "+Documento+" at the root")
+	} else {
+		out = append(out, problemasDocumento(v.Previo, string(doc))...)
 	}
 	if strings.TrimSpace(r.Verificar) == "" {
 		out = append(out, "missing \"verify\": the command that compiles or typechecks the project")

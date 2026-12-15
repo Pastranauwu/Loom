@@ -292,3 +292,29 @@ func TestProblemasAceptaUnPlanoRustConCargoReal(t *testing.T) {
 		t.Fatalf("plano Rust bueno rechazado: %v", ps)
 	}
 }
+
+func TestProblemasDocumento(t *testing.T) {
+	previo := "# Arquitectura\n\n## Módulos\nx\n\n## Rendimiento v4\ny\n"
+	if p := problemasDocumento(previo, previo+"\n## Pagos\nz\n"); len(p) != 0 {
+		t.Fatalf("sección normal marcada: %v", p)
+	}
+	if p := problemasDocumento(previo, previo+"\n## Cambios v5.1\nz\n"); len(p) != 1 {
+		t.Fatalf("sección por versión sin marcar: %v", p)
+	}
+	if p := problemasDocumento(previo, previo+"\n### What's new\nz\n"); len(p) != 1 {
+		t.Fatalf("registro de cambios sin marcar: %v", p)
+	}
+	if p := problemasDocumento(previo, previo+"\n## Versión 3\nz\n"); len(p) != 1 {
+		t.Fatalf("registro de cambios sin marcar: %v", p)
+	}
+	grande := previo + strings.Repeat("a", TopeDocumento)
+	if p := problemasDocumento(previo, grande); len(p) != 1 {
+		t.Fatalf("crecimiento sin marcar: %v", p)
+	}
+	if p := problemasDocumento(grande, grande); len(p) != 0 {
+		t.Fatalf("documento grande que no crece marcado: %v", p)
+	}
+	if p := problemasDocumento(grande, grande+"b"); len(p) != 1 {
+		t.Fatalf("documento grande que crece sin marcar: %v", p)
+	}
+}
