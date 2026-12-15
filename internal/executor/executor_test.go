@@ -164,6 +164,18 @@ func TestParseOpenCodeTokensAnidados(t *testing.T) {
 	}
 }
 
+// Leer una imagen trae su base64 en una sola línea de más de 1 MiB: con
+// bufio.Scanner se perdían el texto y los tokens que venían después.
+func TestParseOpenCodeLineaGigante(t *testing.T) {
+	gigante := `{"type":"tool_use","part":{"state":{"output":"` + strings.Repeat("A", 2<<20) + `"}}}`
+	stream := gigante + "\n" + `{"type":"text","part":{"type":"text","text":"{\"complies\": true}"}}
+{"type":"step_finish","part":{"type":"step-finish","tokens":{"input":6503,"output":11}}}`
+	_, texto, usage := parseOpenCodeEvents(stream)
+	if texto != `{"complies": true}` || usage.Input != 6503 {
+		t.Errorf("texto = %q, usage = %+v", texto, usage)
+	}
+}
+
 func TestClaudePasaEsfuerzoExplicito(t *testing.T) {
 	fakeBin(t, "claude", `printf '%s\n' "$@"`)
 	req := reqDePrueba()

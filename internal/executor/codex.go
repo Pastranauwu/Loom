@@ -1,7 +1,6 @@
 package executor
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -158,10 +157,8 @@ func parseCodexEvents(stdout string) ([]string, string, Usage, string) {
 	var texto, fallo string
 	var u Usage
 	visto := map[string]bool{}
-	scanner := bufio.NewScanner(strings.NewReader(stdout))
-	scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
-	for scanner.Scan() {
-		ev, ok := leerCodex(scanner.Text())
+	for _, line := range strings.Split(stdout, "\n") { // sin tope de línea: ver parseOpenCodeEvents
+		ev, ok := leerCodex(line)
 		if !ok {
 			continue
 		}

@@ -1,7 +1,6 @@
 package executor
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -274,10 +273,8 @@ func parseClaudeStream(stdout string, reanuda bool) (string, Usage) {
 	vistos := map[string]bool{}
 	todos := map[string]claudeUsage{} // hilo principal y subagentes
 	numTurns := 0
-	scanner := bufio.NewScanner(strings.NewReader(stdout))
-	scanner.Buffer(make([]byte, 1024*1024), 16*1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	for _, line := range strings.Split(stdout, "\n") { // sin tope de línea: ver parseOpenCodeEvents
+		line = strings.TrimSpace(line)
 		if line == "" || line[0] != '{' {
 			continue
 		}

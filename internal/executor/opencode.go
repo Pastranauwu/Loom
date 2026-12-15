@@ -1,7 +1,6 @@
 package executor
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -420,10 +419,11 @@ func parseOpenCodeEvents(stdout string) ([]string, string, Usage) {
 	var usage Usage
 	var textos []string
 
-	scanner := bufio.NewScanner(strings.NewReader(stdout))
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+	// Split y no bufio.Scanner: leer una captura trae la imagen en base64
+	// en una sola línea (1 MB o más); el scanner se cortaba ahí y perdía el
+	// texto y los tokens de todo lo que venía después
+	for _, line := range strings.Split(stdout, "\n") {
+		line = strings.TrimSpace(line)
 		if line == "" || line[0] != '{' {
 			continue
 		}

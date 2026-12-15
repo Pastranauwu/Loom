@@ -8,6 +8,7 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 - **El revisor visual tiene respaldo (`respaldoVisual`):** si falla (sin saldo, caído), reintenta una vez con otro peso que vea imágenes.
 - **`loom doctor` muestra la versión de loom y el modelo del revisor visual con su respaldo.**
 - **Ruta de las capturas corregida en el manual MCP y el rol del IDE:** son `.loom/runs/_visual/final-1|final-2`, no `runs/<tarea>/visual-*`.
+- **Arreglo: los eventos de más de 1 MiB ya no cortan la lectura del agente.** Leer una captura trae la imagen en base64 en una sola línea; el parser se detenía ahí y perdía el veredicto y los tokens, así que toda revisión visual con opencode quedaba sin juicio.
 
 ## v2.15.0 (14 dic 2026)
 
