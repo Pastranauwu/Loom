@@ -174,19 +174,43 @@ func planearRequirements(root string, s *spec.Spec) error {
 	return planearEsqueleto(root, s, pedido.String(), cambios)
 }
 
-// cambiosChicos es el tope de requerimientos nuevos o cambiados que se
-// planean sin arquitecto sobre un proyecto que ya tiene arquitectura.
-const cambiosChicos = 2
+// textoChico es el tope, en caracteres, del texto de los requerimientos
+// nuevos o cambiados que se planean sin arquitecto sobre un proyecto que
+// ya tiene arquitectura. Se mide el texto y no las líneas: una función
+// chica partida en seis requerimientos sigue siendo chica.
+const textoChico = 1500
 
-// cambioChico decide la vía corta: ARCHITECTURE.md en la base, 1 o 2 requerimientos nuevos o cambiados y ninguno retirado. El
-// arquitecto abre un cuarto, toma capturas, corre la suite en la base y
-// verifica en rondas: para un cambio así costaba más que la tarea misma.
-// arquitecto_economico: false la apaga junto con el modelo medio. No
-// exige plan previo: archive lo borra, y un spec nuevo de 1 o 2
-// requerimientos sobre código con arquitectura es igual de chico.
+// cambioChico decide la vía corta: ARCHITECTURE.md en la base, ningún
+// requerimiento retirado y el texto nuevo o cambiado dentro de
+// textoChico. Las líneas "Assumption:" no cuentan: son decisiones por
+// defecto del conductor, no trabajo. El arquitecto abre un cuarto, toma
+// capturas, corre la suite en la base y verifica en rondas: para un
+// cambio así costaba más que la tarea misma. arquitecto_economico: false
+// la apaga. No exige plan previo: archive lo borra.
 func cambioChico(cfg config.Config, hayArquitectura bool, d delta) bool {
-	n := len(d.nuevos) + len(d.cambiados)
-	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && n <= cambiosChicos && len(d.retirados) == 0
+	var textos []string
+	for _, r := range d.nuevos {
+		textos = append(textos, r.Texto)
+	}
+	for _, c := range d.cambiados {
+		textos = append(textos, c.ahora.Texto)
+	}
+	n, largo := 0, 0
+	for _, t := range textos {
+		if supuesto(t) {
+			continue
+		}
+		n++
+		largo += len([]rune(t))
+	}
+	return cfg.ArquitectoEconomico && hayArquitectura && n >= 1 && largo <= textoChico && len(d.retirados) == 0
+}
+
+// supuesto dice si un requerimiento es una decisión por defecto que el
+// conductor marcó con "Assumption:" (manual.md, sketch).
+func supuesto(t string) bool {
+	t = strings.ToLower(strings.TrimSpace(t))
+	return strings.HasPrefix(t, "assumption:") || strings.HasPrefix(t, "supuesto:")
 }
 
 // planearDirecto pide al planificador, con el modelo medio, las tareas

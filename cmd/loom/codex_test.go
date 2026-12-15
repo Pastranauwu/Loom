@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Pastranauwu/loom/internal/config"
@@ -69,21 +70,28 @@ func TestArquitectosEconomicoSoloSobreArquitecturaExistente(t *testing.T) {
 
 func TestCambioChicoSinArquitecto(t *testing.T) {
 	cfg := config.Config{ArquitectoEconomico: true}
-	uno := delta{nuevos: []req{{ID: "R1"}}}
+	uno := delta{nuevos: []req{{ID: "R1", Texto: "pulsar P pausa"}}}
 	if !cambioChico(cfg, true, uno) {
 		t.Error("un requerimiento nuevo sobre arquitectura previa: quiero vía corta")
 	}
-	tres := delta{nuevos: []req{{ID: "R1"}, {ID: "R2"}}, cambiados: []cambio{{ahora: req{ID: "R3"}}}}
+	// una función chica partida en varias líneas, con supuestos: sigue chica
+	partida := delta{nuevos: []req{{ID: "R1", Texto: "P congela"}, {ID: "R2", Texto: "P otra vez sigue"}, {ID: "R3", Texto: "en pausa no hay audio"}, {ID: "R4", Texto: "Assumption: " + strings.Repeat("x", textoChico)}}, cambiados: []cambio{{ahora: req{ID: "R5", Texto: "sin teclas"}}}}
+	if !cambioChico(cfg, true, partida) {
+		t.Error("cinco líneas cortas con un supuesto largo: quiero vía corta")
+	}
+	largo := delta{nuevos: []req{{ID: "R1", Texto: strings.Repeat("x", textoChico)}, {ID: "R2", Texto: "y"}}}
+	soloSupuestos := delta{nuevos: []req{{ID: "R1", Texto: "Assumption: algo"}}}
 	casos := map[string]struct {
 		cfg config.Config
 		arq bool
 		d   delta
 	}{
-		"sin ARCHITECTURE.md":  {cfg, false, uno},
-		"económico apagado":    {config.Config{}, true, uno},
-		"más de cambiosChicos": {cfg, true, tres},
-		"solo reglas":          {cfg, true, delta{}},
-		"con retirados":        {cfg, true, delta{nuevos: uno.nuevos, retirados: []req{{ID: "R9"}}}},
+		"sin ARCHITECTURE.md": {cfg, false, uno},
+		"económico apagado":   {config.Config{}, true, uno},
+		"más de textoChico":   {cfg, true, largo},
+		"solo supuestos":      {cfg, true, soloSupuestos},
+		"solo reglas":         {cfg, true, delta{}},
+		"con retirados":       {cfg, true, delta{nuevos: uno.nuevos, retirados: []req{{ID: "R9"}}}},
 	}
 	for nombre, c := range casos {
 		if cambioChico(c.cfg, c.arq, c.d) {

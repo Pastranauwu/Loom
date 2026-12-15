@@ -124,3 +124,15 @@ func TestRelevoSaltaLosModelosCuyoCLINoEstaInstalado(t *testing.T) {
 		t.Errorf("relevo = %q sin claude instalado, quiero ninguno", m)
 	}
 }
+
+// El arquitecto relevado empieza por el más fuerte de otro proveedor: con
+// el liviano el esqueleto agotaba correcciones.
+func TestRelevoArquitectoEligeElMasFuerte(t *testing.T) {
+	limpiarAgotados(t)
+	binarioFalso(t, "claude")
+	cfg := config.Config{Modelos: map[string]string{"liviana": "claude-haiku-5-5", "media": "google/gemini-flash", "pesada": "claude-sonnet-5-5", "planificador": "google/gemini-pro"}}
+	agotados.Store("google", true)
+	if m := relevoArquitecto(cfg, executor.OpenCode{}); m != "claude-sonnet-5-5" {
+		t.Errorf("relevoArquitecto = %q, quiero el pesado de claude", m)
+	}
+}

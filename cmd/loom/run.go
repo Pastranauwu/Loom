@@ -1460,21 +1460,38 @@ func proveedorDe(ex executor.Executor, modelo string) string {
 // tiene saldo; "" si no queda ninguno.
 func relevo(cfg config.Config, ex executor.Executor) string {
 	for _, p := range config.Pesos {
-		m := cfg.ModeloPeso(p)
-		if m == "" {
-			continue
-		}
-		// sin su CLI instalado, ejecutorPara devuelve ex y el modelo se
-		// lanzaría en un CLI que no lo conoce
-		e := ejecutorPara(ex, m)
-		if q := cliDe(m); q != "" && e.Name() != q {
-			continue
-		}
-		if _, sin := agotados.Load(proveedorDe(e, m)); !sin {
+		if m := cfg.ModeloPeso(p); libre(ex, m) {
 			return m
 		}
 	}
 	return ""
+}
+
+// relevoArquitecto es como relevo pero empieza por el más fuerte: el
+// esqueleto con el modelo liviano agotaba correcciones.
+func relevoArquitecto(cfg config.Config, ex executor.Executor) string {
+	for _, m := range []string{config.ModeloRol(cfg, "planificador"), cfg.ModeloPeso("pesada"), cfg.ModeloPeso("media")} {
+		if libre(ex, m) {
+			return m
+		}
+	}
+	return relevo(cfg, ex)
+}
+
+// libre dice si el modelo se puede lanzar y su proveedor no se agotó
+// en esta corrida.
+func libre(ex executor.Executor, m string) bool {
+	if m == "" {
+		return false
+	}
+	// sin su CLI instalado, ejecutorPara devuelve ex y el modelo se
+	// lanzaría en un CLI que no lo conoce
+	e := ejecutorPara(ex, m)
+	if q := cliDe(m); q != "" && e.Name() != q {
+		return false
+	}
+	_, sin := agotados.Load(proveedorDe(e, m))
+	return !sin
 }
 
 // estadoSinSaldo marca una tarea que no corrió o no terminó porque la

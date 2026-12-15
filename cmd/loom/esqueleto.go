@@ -288,6 +288,28 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 					guardarLogEsqueleto(root, id, vuelta, req.Prompt, out)
 					reg.Registrar(ex.Name(), tokensDe(out.Tokens).Gasto())
 				}
+				// el proveedor rechazó (429, tope de gasto, sin saldo): sigue
+				// otro proveedor de modelos:, de cero sobre lo ya escrito en
+				// el cuarto; la sesión no cruza de proveedor
+				for rechazoProveedor(err) {
+					agotados.Store(proveedorDe(ex, modelo), true)
+					m := relevoArquitecto(cfg, ex)
+					if m == "" {
+						break
+					}
+					avance(fmt.Sprintf("%s caído o sin saldo · sigue con %s", proveedorDe(ex, modelo), m))
+					ex, modelo = ejecutorPara(ex, m), m
+					if respaldo == modelo {
+						respaldo = ""
+					}
+					req.Model, req.Sesion, req.Prompt = m, "", original
+					if vuelta > 0 {
+						req.Prompt = esqueleto.PromptCorregir(original, problemas)
+					}
+					out, err = ex.Run(ctx, req)
+					guardarLogEsqueleto(root, id, vuelta, req.Prompt, out)
+					reg.Registrar(ex.Name(), tokensDe(out.Tokens).Gasto())
+				}
 				sesion = out.Sesion
 				texto = out.Text
 				if req.Sesion != "" && jsonPrevio != "" && esqueleto.SinCambios(texto) {
