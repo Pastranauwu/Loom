@@ -286,7 +286,8 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 	// humano): se protege como ruta de prueba. Solo anula al examinador si
 	// no falta ninguna otra prueba nombrada en listo_cuando.
 	sinVedaInicial := o.PatronesPrueba != nil && len(o.PatronesPrueba) == 0
-	fijas := pruebasFijas(o.Room, o.Base, o.Task)
+	obsoletas := pruebasObsoletas(o.Room, o.Base, o.Task)
+	fijas := slices.DeleteFunc(pruebasFijas(o.Room, o.Base, o.Task), func(f string) bool { return slices.Contains(obsoletas, f) })
 	if len(fijas) > 0 {
 		if len(task.PruebasSinEscribir(o.Room.Path, o.Task.ListoCuando)) == 0 {
 			o.Examinador = nil
@@ -594,7 +595,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		var detener *ErrDetener
 		errors.As(agentErr, &detener)
 
-		revertidos, parche, err := revertirConParche(o.Room.Path, antes, o.Task.TocarSolo, o.PatronesPrueba)
+		revertidos, parche, err := revertirConParche(o.Room.Path, antes, o.Task.TocarSolo, o.PatronesPrueba, obsoletas...)
 		if err != nil {
 			return Outcome{}, err
 		}
@@ -1290,6 +1291,35 @@ func pruebasFijas(r room.Room, base string, t task.Task) []string {
 		}
 	}
 	return fijas
+}
+
+// pruebasObsoletas son las pruebas del commit de arranque que las notas
+// nombran por ruta junto a "Obsoleto:": el agente puede cambiarlas sin
+// que además estén en tocar_solo. Exigir las dos cosas cortaba la tarea
+// cuando quien planeó solo escribió la nota. La suite del examen nunca.
+func pruebasObsoletas(r room.Room, base string, t task.Task) []string {
+	if !idioma.Tiene(t.Notas, idioma.Obsoleto) {
+		return nil
+	}
+	desde := r.Commit
+	if desde == "" {
+		desde = base
+	}
+	if desde == "" {
+		desde = "HEAD"
+	}
+	out, err := gitRun(r.Path, "ls-tree", "-r", "--name-only", desde)
+	if err != nil {
+		return nil
+	}
+	examen := suiteDelExamen(r.Path)
+	var obs []string
+	for _, f := range strings.Split(out, "\n") {
+		if f != "" && esPrueba(f, pruebasConocidas()) && strings.Contains(t.Notas, f) && !slices.Contains(examen, f) {
+			obs = append(obs, f)
+		}
+	}
+	return obs
 }
 
 // pruebasViejasRojas son las pruebas revertidas que ya existían en el

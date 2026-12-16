@@ -36,7 +36,7 @@ func revertFueraDeAlcance(roomPath, antes string, tocarSolo, patrones []string) 
 // que no son prueba. Es lo que la tarea necesitó y no era suyo: casi
 // siempre algo roto en la base, que el agente arregla y la reversión
 // deshace en cada intento. Se guarda para que el humano lo aplique donde va.
-func revertirConParche(roomPath, antes string, tocarSolo, patrones []string) ([]string, string, error) {
+func revertirConParche(roomPath, antes string, tocarSolo, patrones []string, libres ...string) ([]string, string, error) {
 	files, err := statusFiles(roomPath)
 	if err != nil {
 		return nil, "", err
@@ -55,7 +55,7 @@ func revertirConParche(roomPath, antes string, tocarSolo, patrones []string) ([]
 	var revertidos []string
 	var parche strings.Builder
 	for _, f := range files {
-		if enAlcance(f, tocarSolo) && !esPrueba(f, patrones) {
+		if slices.Contains(libres, f) || enAlcance(f, tocarSolo) && !esPrueba(f, patrones) {
 			continue
 		}
 		if !esPrueba(f, patrones) {

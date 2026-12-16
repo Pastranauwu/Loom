@@ -3,10 +3,12 @@ package loop
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -296,5 +298,32 @@ func TestRestaurarPruebasBorradasSinObsoleto(t *testing.T) {
 	tarea.Notas = "Obsoleto: test_viejo ya no aplica"
 	if got := restaurarPruebasBorradas(root, antes, desde, tarea); len(got) != 0 {
 		t.Errorf("con Obsoleto: no se restaura, salió %v", got)
+	}
+}
+
+func TestObsoletoLiberaLaPruebaVieja(t *testing.T) {
+	root := repoConCommit(t)
+	escribir(t, root, "src/viejo_test.go", "vieja\n")
+	escribir(t, root, "src/otro_test.go", "otra\n")
+	gitCmd(t, root, "add", "-A")
+	gitCmd(t, root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-m", "base")
+
+	tarea := task.Task{Notas: "Obsoleto: src/viejo_test.go fijaba el formato anterior"}
+	libres := pruebasObsoletas(room.Room{Path: root}, "HEAD", tarea)
+	if !slices.Equal(libres, []string{"src/viejo_test.go"}) {
+		t.Fatalf("obsoletas = %v", libres)
+	}
+	if pruebasObsoletas(room.Room{Path: root}, "HEAD", task.Task{Notas: "src/viejo_test.go"}) != nil {
+		t.Error("sin Obsoleto: no hay prueba libre")
+	}
+
+	escribir(t, root, "src/viejo_test.go", "nueva\n")
+	escribir(t, root, "src/otro_test.go", "tocada\n")
+	revertidos, _, err := revertirConParche(root, "HEAD", []string{"src/**"}, []string{"*_test.go"}, libres...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(revertidos, []string{"src/otro_test.go"}) {
+		t.Errorf("revertidos = %v, quiero solo la no nombrada", revertidos)
 	}
 }
