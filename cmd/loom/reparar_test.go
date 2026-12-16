@@ -93,9 +93,9 @@ func TestResponsablesEsLaMasRecienteDeLaCadena(t *testing.T) {
 	}
 }
 
-// up repara sola cuando hay una única responsable y solo una vez: una
-// tarea que ya trae la nota de reparación vuelve al humano.
-func TestAutoReparableSoloUnaResponsableYUnaVez(t *testing.T) {
+// up repara sola cuando hay una única responsable: la primera vuelta
+// repara, la segunda rehace y una tarea rehecha vuelve al humano.
+func TestAutoReparableSoloUnaResponsableYDosVueltas(t *testing.T) {
 	tareas := []task.Task{
 		{ID: "T-001", TocarSolo: []string{"src/pago.ts"}},
 		{ID: "T-002", TocarSolo: []string{"src/otro.ts"}},
@@ -105,8 +105,12 @@ func TestAutoReparableSoloUnaResponsableYUnaVez(t *testing.T) {
 		t.Fatalf("autoReparable = %q, quiero T-001", id)
 	}
 	tareas[0] = reabierta(tareas[0], f)
+	if id := autoReparable(tareas, f); id != "T-001" {
+		t.Errorf("reparada una vez, se rehace: %q", id)
+	}
+	tareas[0].Notas += marcaRehacer
 	if id := autoReparable(tareas, f); id != "" {
-		t.Errorf("ya reparada una vez, no se reabre sola: %q", id)
+		t.Errorf("ya rehecha, no se reabre sola: %q", id)
 	}
 	tareas[1].TocarSolo = []string{"lib/pago.ts"}
 	tareas[0].Notas = ""

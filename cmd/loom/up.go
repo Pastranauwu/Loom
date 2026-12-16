@@ -97,18 +97,18 @@ pregunta solo cuando no puede resolverlo solo.`,
 			}
 			out.Line("")
 			err = runShipTodas(false, titulo, integrar, revisar, local)
-			// el conjunto falló y hay una sola responsable: se reabre
-			// una vez sin esperar a que el humano lo pida
+			// el conjunto falló y hay una sola responsable: se repara y,
+			// si sigue fallando, se rehace de cero; autoReparable es el tope
 			var freno frenoConjunto
-			if !errors.As(err, &freno) {
-				return err
+			for errors.As(err, &freno) {
+				out.Line(idioma.T("· %s · se repara %s y se entrega de nuevo"), err, freno.id)
+				if err := repararTarea(root, freno.id, freno.fallo); err != nil {
+					return err
+				}
+				out.Line("")
+				err = runShipTodas(false, titulo, integrar, revisar, local)
 			}
-			out.Line(idioma.T("· %s · se repara %s y se entrega de nuevo"), err, freno.id)
-			if err := repararTarea(root, freno.id, freno.fallo); err != nil {
-				return err
-			}
-			out.Line("")
-			return runShipTodas(false, titulo, integrar, revisar, local)
+			return err
 		},
 	}
 

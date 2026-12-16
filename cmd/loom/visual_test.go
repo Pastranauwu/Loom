@@ -14,6 +14,7 @@ import (
 
 	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/loop"
+	"github.com/Pastranauwu/loom/internal/skills"
 	"github.com/Pastranauwu/loom/internal/spec"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -282,7 +283,7 @@ func TestRehacerDeCeroDevuelveLaInterfaz(t *testing.T) {
 	escribir("b.go", "lógica")
 	commit("wip")
 
-	if err := rehacerDeCero(root, base, "T-001"); err != nil {
+	if err := rehacerDeCero(root, base, "T-001", skills.TocaUI); err != nil {
 		t.Fatal(err)
 	}
 	leer := func(f string) string { b, _ := os.ReadFile(filepath.Join(root, f)); return string(b) }
@@ -295,7 +296,7 @@ func TestRehacerDeCeroDevuelveLaInterfaz(t *testing.T) {
 	if msg, _ := gitEn(root, "log", "-1", "--format=%s"); !strings.Contains(msg, "rehacer de cero") {
 		t.Errorf("sin commit de vuelta: %q", msg)
 	}
-	if err := rehacerDeCero(root, "", "T-001"); err == nil {
+	if err := rehacerDeCero(root, "", "T-001", nil); err == nil {
 		t.Error("sin punto de partida debió fallar")
 	}
 }

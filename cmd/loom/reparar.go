@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/ship"
 	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
@@ -99,7 +101,16 @@ func reabrir(root, id string, f ship.Fallo) (task.Task, error) {
 	if st.Estado != state.Lista {
 		return t, fmt.Errorf(idioma.T("%s no está lista (estado %s) · reparar reabre tareas que ya habían salido verdes"), id, st.Estado)
 	}
-	t = reabierta(t, f)
+	if strings.Contains(t.Notas, marcaReparar) && !strings.Contains(t.Notas, marcaRehacer) {
+		// la reparación ya falló una vez: parchar encima del mismo
+		// enfoque no arregla, se rehace desde el contrato
+		if err := rehacerDeCero(filepath.Join(room.Dir(root), id), st.Commit, id, nil); err != nil {
+			return t, err
+		}
+		t.Notas = strings.TrimSpace(t.Notas) + "\n\n" + marcaRehacer + "The repair did not fix the integration, so every file you changed was reset to where you started. Build it again from this contract with a new approach; do not rebuild what failed. The failure:\n" + fallaron(f) + f.Salida
+	} else {
+		t = reabierta(t, f)
+	}
 	if err := task.Save(dir, t); err != nil {
 		return t, err
 	}
@@ -109,14 +120,21 @@ func reabrir(root, id string, f ship.Fallo) (task.Task, error) {
 // idEnCorrida es la tarea que se repara dentro de la corrida: la única
 // responsable que ya está integrada y no se reparó antes.
 func idEnCorrida(listas []task.Task, f ship.Fallo, integrada map[string]bool) string {
-	if id := autoReparable(listas, f); integrada[id] {
-		return id
+	id := autoReparable(listas, f)
+	for _, t := range listas {
+		if t.ID == id && integrada[id] && !strings.Contains(t.Notas, marcaReparar) {
+			return id
+		}
 	}
 	return ""
 }
 
 // marcaReparar abre la nota que reabierta deja en el contrato.
 const marcaReparar = "REPAIR. "
+
+// marcaRehacer abre la nota de la segunda vuelta, que rehace desde el
+// contrato; después decide el humano.
+const marcaRehacer = "REDO. "
 
 // frenoConjunto es la entrega que frenó al probar el conjunto con una
 // sola tarea responsable: up la repara sola una vez.
@@ -127,15 +145,15 @@ type frenoConjunto struct {
 }
 
 // autoReparable dice qué tarea reabrir sin preguntar: una sola
-// responsable que no se haya reparado ya. Una segunda vuelta sobre el
-// mismo contrato es del humano.
+// responsable que no se haya rehecho ya. La primera vuelta repara, la
+// segunda rehace de cero; una tercera es del humano.
 func autoReparable(listas []task.Task, f ship.Fallo) string {
 	ids := responsables(listas, f.Pruebas)
 	if len(ids) != 1 {
 		return ""
 	}
 	for _, t := range listas {
-		if t.ID == ids[0] && !strings.Contains(t.Notas, marcaReparar) {
+		if t.ID == ids[0] && !strings.Contains(t.Notas, marcaRehacer) {
 			return t.ID
 		}
 	}

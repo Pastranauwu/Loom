@@ -733,7 +733,7 @@ func reabrirVisual(root, id, marca, cambios string, deCero bool) (task.Task, err
 		return t, err
 	}
 	if deCero {
-		if err := rehacerDeCero(filepath.Join(room.Dir(root), id), st.Commit, id); err != nil {
+		if err := rehacerDeCero(filepath.Join(room.Dir(root), id), st.Commit, id, skills.TocaUI); err != nil {
 			return t, err
 		}
 	}
@@ -753,11 +753,12 @@ func conCriticaVisual(t task.Task, marca, cambios string, deCero bool) task.Task
 	return t
 }
 
-// rehacerDeCero deja en el cuarto los archivos de interfaz que la tarea
-// cambió desde desde (su punto de partida) como estaban ahí, en un commit.
+// rehacerDeCero deja en el cuarto los archivos que la tarea cambió desde
+// desde (su punto de partida) como estaban ahí, en un commit; con que,
+// solo los que calzan.
 // Ensure lo rebasea sobre la integración: lo ya integrado se descarta y
 // queda la vuelta atrás.
-func rehacerDeCero(cuarto, desde, id string) error {
+func rehacerDeCero(cuarto, desde, id string, que func([]string) bool) error {
 	if desde == "" {
 		return fmt.Errorf(idioma.T("%s sin punto de partida · no se puede rehacer de cero"), id)
 	}
@@ -767,7 +768,7 @@ func rehacerDeCero(cuarto, desde, id string) error {
 	}
 	tocados := 0
 	for _, f := range strings.Split(strings.TrimSpace(lista), "\n") {
-		if f == "" || !skills.TocaUI([]string{f}) {
+		if f == "" || que != nil && !que([]string{f}) {
 			continue
 		}
 		if _, err := gitEn(cuarto, "cat-file", "-e", desde+":"+f); err == nil {
