@@ -30,7 +30,7 @@ func TestChatTechLeadPorCLI(t *testing.T) {
 		"opencode": {"OPENCODE_CONFIG_CONTENT=", `"loom_map":"allow"`, `"loom_*":"ask"`, "--agent loom-techlead"},
 		"codex":    {"codex -c", `mcp_servers.loom.args=["mcp"]`, "developer_instructions="},
 	} {
-		got := chatTechLead(cli, root, "/bin/loom")
+		got := chatTechLead(cli, root, "/bin/loom", "")
 		for _, q := range quiere {
 			if !strings.Contains(got, q) {
 				t.Errorf("%s: falta %q en %s", cli, q, got)

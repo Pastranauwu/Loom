@@ -182,8 +182,9 @@ func cliChat() string {
 
 // chatTechLead es el comando del panel del chat. Los tres reciben el mismo
 // MCP de loom y rolTechLead; las herramientas de solo lectura van sin
-// preguntar y el resto las aprueba el humano.
-func chatTechLead(cli, root, exe string) string {
+// preguntar y el resto las aprueba el humano. inicio, si no está vacío, es
+// el primer mensaje del chat (el resumen de un chat nuevo, F5).
+func chatTechLead(cli, root, exe, inicio string) string {
 	m := ""
 	if cfg, err := config.Load(root); err == nil {
 		m = config.ModeloRol(cfg, "techlead")
@@ -204,6 +205,9 @@ func chatTechLead(cli, root, exe string) string {
 		if strings.Contains(m, "/") {
 			c += " -m " + comillas(m)
 		}
+		if inicio != "" {
+			c += " --prompt " + comillas(inicio)
+		}
 		return c
 	case "codex":
 		// TOML acepta las cadenas JSON tal cual
@@ -213,6 +217,9 @@ func chatTechLead(cli, root, exe string) string {
 			" -c " + comillas("developer_instructions="+string(rol))
 		if strings.HasPrefix(m, "gpt-") || strings.HasPrefix(m, "codex-") {
 			c += " -m " + comillas(m)
+		}
+		if inicio != "" {
+			c += " " + comillas(inicio)
 		}
 		return c
 	}
@@ -227,7 +234,12 @@ func chatTechLead(cli, root, exe string) string {
 	// gasto fue releer contexto. Compactar a los 120k la mantiene chica.
 	// Los ajustes de usuario se quedan: ahí viven las skills del
 	// orquestador (grilling, domain-modeling).
-	claude := "CLAUDE_CODE_AUTO_COMPACT_WINDOW=120000 claude --model " + comillas(modeloTechLead(root)) + " --effort medium" +
+	// el prompt va antes de las banderas: --allowedTools es variádica y se
+	// comería un posicional puesto después
+	if inicio != "" {
+		inicio = " " + comillas(inicio)
+	}
+	claude := "CLAUDE_CODE_AUTO_COMPACT_WINDOW=120000 claude" + inicio + " --model " + comillas(modeloTechLead(root)) + " --effort medium" +
 		" --strict-mcp-config --no-chrome" + sinPlugins(ajustesClaude()) +
 		" --mcp-config " + comillas(mcp) +
 		" --allowedTools " + comillas(strings.Join(tools, ",")) +
@@ -236,7 +248,7 @@ func chatTechLead(cli, root, exe string) string {
 }
 
 func crearIDE(root, exe, s string) error {
-	claude := chatTechLead(cliChat(), root, exe)
+	claude := chatTechLead(cliChat(), root, exe, "")
 	panel := func(p string) string { return comillas(exe) + " panel " + p }
 
 	// con paneles flotantes (tmux 3.8) cada caja dibuja su borde entero y
@@ -339,7 +351,7 @@ func newPanelCmd() *cobra.Command {
 				avisarTamanio(cambio)
 				for {
 					ancho, alto := tui.Terminal(os.Stdout.Fd())
-					fmt.Print("\033[H\033[2J", tui.CabeceraIDE(ancho, tituloClaude(), agentesActivos(root)),
+					fmt.Print("\033[H\033[2J", tui.CabeceraIDE(ancho, tituloClaude(), derechaCabecera(root)),
 						fmt.Sprintf("\033[%d;1H", alto), tui.BarraIDE(ancho, idioma.T("ayuda"), idioma.T("ocultar")))
 					select {
 					case <-cambio:
@@ -350,7 +362,7 @@ func newPanelCmd() *cobra.Command {
 				fmt.Print("\033[?25l")
 				for {
 					ancho, _ := tui.Terminal(os.Stdout.Fd())
-					fmt.Print("\033[H\033[2J", tui.CabeceraIDE(ancho, tituloClaude(), agentesActivos(root)))
+					fmt.Print("\033[H\033[2J", tui.CabeceraIDE(ancho, tituloClaude(), derechaCabecera(root)))
 					time.Sleep(2 * time.Second)
 				}
 			case "barra":
@@ -433,13 +445,24 @@ func agentesActivos(root string) string {
 	return fmt.Sprintf(idioma.T("%d agentes activos"), n)
 }
 
+// derechaCabecera junta los agentes activos y el aviso de contexto del chat.
+func derechaCabecera(root string) string {
+	partes := []string{}
+	for _, p := range []string{avisoContexto(root, cliSesion(sesionIDE(root))), agentesActivos(root)} {
+		if p != "" {
+			partes = append(partes, p)
+		}
+	}
+	return strings.Join(partes, " · ")
+}
+
 func ayudaIDE() string {
 	filas := [][2]string{
 		{"F1", idioma.T("esta ayuda")},
 		{"F2", idioma.T("agranda o devuelve el panel activo")},
 		{"F3", idioma.T("tablero completo de tareas")},
 		{"F4", idioma.T("cambia el tema de colores")},
-		{"F5", idioma.T("cambia el CLI del chat")},
+		{"F5", idioma.T("chat nuevo con resumen o cambia el CLI")},
 		{"ctrl+b ←→", idioma.T("pasa de un panel a otro (o con el mouse)")},
 		{"tab", idioma.T("en el panel derecho: tareas, mapa o git")},
 		{"j/k enter", idioma.T("recorre las tareas y abre su detalle")},
@@ -466,9 +489,9 @@ func cliSesion(s string) string {
 	return cliChat()
 }
 
-// elegirChat corre en el popup de F5: lista los CLIs instalados y
-// reinicia el panel del chat con el elegido. La conversación se pierde:
-// por eso pide la tecla y no rota a ciegas.
+// elegirChat corre en el popup de F5: lista los CLIs instalados y abre
+// en el panel del chat uno nuevo del elegido (el mismo o otro) que arranca
+// con resumenSesion. Más barato que compactar y sirve para cambiar de CLI.
 func elegirChat() error {
 	root, err := projectRoot()
 	if err != nil {
@@ -493,7 +516,7 @@ func elegirChat() error {
 		}
 		fmt.Printf("  %d  %s%s\r\n", i+1, c, marca)
 	}
-	fmt.Print("\r\n  " + idioma.T("el chat se reinicia y pierde la conversación · esc sale") + "\r\n")
+	fmt.Print("\r\n  " + idioma.T("abre un chat nuevo con un resumen de lo que va · esc sale") + "\r\n")
 	if st, err := term.MakeRaw(os.Stdin.Fd()); err == nil {
 		defer func() { _ = term.Restore(os.Stdin.Fd(), st) }()
 	}
@@ -502,14 +525,14 @@ func elegirChat() error {
 		return nil
 	}
 	i := int(b[0] - '1')
-	if i < 0 || i >= len(hay) || hay[i] == actual {
+	if i < 0 || i >= len(hay) {
 		return nil
 	}
 	p := leerPaneles(s).claude
 	if p == "" {
 		return errors.New(idioma.T("no encuentro el panel del chat · cierra la sesión y abre loom ide --cli ") + hay[i])
 	}
-	if err := tmux("respawn-pane", "-k", "-t", p, "-c", root, chatTechLead(hay[i], root, exe)); err != nil {
+	if err := tmux("respawn-pane", "-k", "-t", p, "-c", root, chatTechLead(hay[i], root, exe, resumenSesion(root, actual))); err != nil {
 		return err
 	}
 	return tmux("set-option", "-t", s, "@loom-cli", hay[i])
