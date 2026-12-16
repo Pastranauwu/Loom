@@ -387,6 +387,7 @@ func Run(ctx context.Context, o Options) (out Outcome, err error) {
 		}
 		latMu.Lock()
 		latActual.Actividad = msg
+		latActual.Senal = time.Now().UTC()
 		latActual.Actividades = append(latActual.Actividades, msg)
 		if len(latActual.Actividades) > avanceCola {
 			latActual.Actividades = latActual.Actividades[len(latActual.Actividades)-avanceCola:]

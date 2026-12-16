@@ -122,3 +122,17 @@ func escribirCrudo(t *testing.T, root string, l Latido) {
 		t.Fatal(err)
 	}
 }
+
+// Un modelo lento que sigue dando actividad no está quieto aunque lleve
+// mucho en la fase; sin actividad se mide desde la fase.
+func TestQuietoMideDesdeLaUltimaActividad(t *testing.T) {
+	ahora := time.Now()
+	l := Latido{DesdeFase: ahora.Add(-30 * time.Minute), Senal: ahora.Add(-time.Minute)}
+	if q := l.Quieto(); q > 2*time.Minute {
+		t.Fatalf("con actividad hace un minuto, Quieto = %s", q)
+	}
+	l.Senal = time.Time{}
+	if q := l.Quieto(); q < 29*time.Minute {
+		t.Fatalf("sin actividad, Quieto debe medir desde la fase: %s", q)
+	}
+}

@@ -31,22 +31,23 @@ type Evento struct {
 	Detalle string     `json:"detalle"`
 }
 
-// detectarFaseLenta marca una tarea cuya fase actual lleva más de
-// UmbralAtasco sin cambiar. Es lo único que ve una invocación colgada:
-// mientras el agente no vuelve, no hay intento que registrar.
+// detectarFaseLenta marca una tarea que lleva más de UmbralAtasco sin
+// actividad del agente (Latido.Quieto), no solo en la misma fase. Es lo
+// único que ve una invocación colgada: mientras el agente no vuelve, no
+// hay intento que registrar.
 func detectarFaseLenta(l loop.Latido) (Evento, bool) {
 	if l.ID == "" || !l.Vivo() {
 		return Evento{}, false // sin latido, o con la corrida muerta encima
 	}
-	transcurrido := l.EnFaseDesde()
-	if transcurrido < UmbralAtasco {
+	quieto := l.Quieto()
+	if quieto < UmbralAtasco {
 		return Evento{}, false
 	}
 	return Evento{
 		Tipo:    EventoAtasco,
 		TareaID: l.ID,
 		Detalle: fmt.Sprintf("%s lleva %s en %s (intento %d) sin dar señal · mira loom logs %s",
-			l.ID, redondear(transcurrido), l.Fase, l.Intento, l.ID),
+			l.ID, redondear(quieto), l.Fase, l.Intento, l.ID),
 	}, true
 }
 

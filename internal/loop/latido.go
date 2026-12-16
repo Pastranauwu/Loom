@@ -64,6 +64,10 @@ type Latido struct {
 	// con solo la fase, una invocación larga se veía igual que una colgada.
 	Actividad   string   `json:"actividad,omitempty"`
 	Actividades []string `json:"actividades,omitempty"`
+	// Senal es cuándo el agente hizo algo por última vez (actividad nueva).
+	// El atasco se mide desde aquí, no desde DesdeFase: un modelo que razona
+	// lento pasa más de diez minutos en la fase y sigue trabajando.
+	Senal time.Time `json:"senal,omitempty"`
 	// Visto es la última señal de vida. Cero en un latido viejo escrito
 	// por un binario anterior: se trata como rancio, que es lo seguro.
 	Visto time.Time `json:"visto"`
@@ -71,6 +75,15 @@ type Latido struct {
 
 // EnFaseDesde devuelve cuánto lleva la tarea en su fase actual.
 func (l Latido) EnFaseDesde() time.Duration { return time.Since(l.DesdeFase) }
+
+// Quieto devuelve cuánto lleva la tarea sin actividad del agente; sin
+// actividad registrada (latido viejo o fase recién abierta), desde la fase.
+func (l Latido) Quieto() time.Duration {
+	if l.Senal.After(l.DesdeFase) {
+		return time.Since(l.Senal)
+	}
+	return time.Since(l.DesdeFase)
+}
 
 // Vivo dice si la corrida que escribió este latido sigue en pie.
 func (l Latido) Vivo() bool { return time.Since(l.Visto) < LatidoRancioTras }

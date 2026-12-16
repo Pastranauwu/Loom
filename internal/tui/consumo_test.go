@@ -33,3 +33,17 @@ func TestLineasCuenta(t *testing.T) {
 		t.Errorf("sin datos dice por qué: %q", got)
 	}
 }
+
+// La nota de lectura vieja no se corta a medias: sale entera o no sale.
+func TestNotaSoloSiCabe(t *testing.T) {
+	c := ventanas.Cuenta{Proveedor: "codex", Plan: "30d", Leido: time.Now().Add(-3 * time.Hour), Medidores: []ventanas.Medidor{
+		{Nombre: "30d", Pct: 11, Reinicia: time.Now().Add(22 * 24 * time.Hour)},
+	}}
+	angosta := ansi.ReplaceAllString(lineasCuenta(c, 58)[0], "")
+	if strings.Contains(angosta, "·") {
+		t.Errorf("la nota no cabe y salió: %q", angosta)
+	}
+	if ancha := ansi.ReplaceAllString(lineasCuenta(c, 120)[0], ""); !strings.Contains(ancha, "· ") {
+		t.Errorf("la nota cabe y no salió: %q", ancha)
+	}
+}

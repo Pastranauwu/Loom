@@ -89,7 +89,8 @@ func lineasCuenta(c ventanas.Cuenta, ancho int) []string {
 		if !m.Reinicia.IsZero() {
 			fila += estiloApagado.Render(" ↻ " + falta(m.Reinicia))
 		}
-		if i == 0 {
+		// la nota sobra si no cabe entera: cortada queda "· h"
+		if i == 0 && lipgloss.Width(fila+nota) <= ancho {
 			fila += nota
 		}
 		out = append(out, fila)
