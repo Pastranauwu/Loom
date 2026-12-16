@@ -7,6 +7,7 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 - `loom preview` (y `loom_preview` en MCP) abre la versión armada antes de entregar, para revisarla y seguir con tareas o hacer `ship`: web en segundo plano con su URL (y la semilla de las capturas), escritorio con `vista_previa:` en `config.yml`, TUI o lo demás en esta terminal o en una ventana de tmux. `--stop`, `loom stop` y `ship` la apagan; el panel de `loom ide` dice dónde está. El conductor la ofrece antes de `loom_ship`.
 - Una tarea pesada sin `heavy_builder` corre con el modelo pesado, no con el medio. `loom board` y el tablero de MCP dicen qué modelo corrió cada tarea.
 - El conductor nunca afloja una prueba, un tope o un `listo_cuando` para entregar (`manual.md`, `loom ide`).
+- Un proveedor que responde `invalid credential` (401) se releva al instante: antes se esperaba 25 s como si fuera pasajero y cada tarea perdía su primer intento.
 - Si el script de flujos se cae, se quedan las capturas que alcanzó y el revisor visual sabe dónde se cortó; antes se tiraban todas.
 - El veredicto visual guarda el commit que revisó. `ship --all` con tareas de interfaz se niega si la versión armada no tiene un veredicto conforme (falta, `sin_juicio` o es de otra versión); `--no-visual` (`no_visual` en MCP) entrega igual y lo escribe al principio del PR.
 - La aceptación textual que habla de cómo se ve (aspecto, colores, layout, «se ve como…») llega al revisor visual como criterio; antes solo la leía el planificador.

@@ -70,7 +70,7 @@ func falloDeInfra(res Result, agentErr error, archivos []string) bool {
 func infraPermanente(msg string) bool {
 	return contieneAlguno(msg, "model not found", "modelnotfound", "unknown model", "invalid model",
 		"model_not_found", "does not exist", "not_found_error",
-		"invalid api key", "invalid x-api-key", "incorrect api key", "api key not found", "missing api key",
+		"invalid api key", "invalid x-api-key", "invalid credential", "incorrect api key", "api key not found", "missing api key",
 		"not logged in", "please run /login", "no está instalado", "executable file not found")
 }
 

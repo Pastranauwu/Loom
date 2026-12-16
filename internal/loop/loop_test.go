@@ -1002,7 +1002,7 @@ func TestFalloDeInfraSeRepiteSinGastarIntento(t *testing.T) {
 	caidas := 2
 	ag.hacer = func(veces int, req Request) (string, int, error) {
 		if veces <= caidas {
-			return "401 Upstream request failed: Invalid credential", 1, errors.New("exit status 1")
+			return "502 Bad Gateway", 1, errors.New("exit status 1")
 		}
 		ag.tokens = Tokens{Entrada: 10, Salida: 5}
 		escribir(t, req.RoomPath, "src/done.txt", "x\n")

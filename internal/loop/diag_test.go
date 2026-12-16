@@ -96,3 +96,18 @@ func TestInfraCuota(t *testing.T) {
 		}
 	}
 }
+
+func TestInfraPermanente(t *testing.T) {
+	for _, m := range []string{
+		"401 Upstream request failed: Invalid credential",
+		"Error: invalid api key",
+		"model not found",
+	} {
+		if !infraPermanente(m) {
+			t.Errorf("permanente no reconocido: %q", m)
+		}
+	}
+	if infraPermanente("Error 429: Too Many Requests") {
+		t.Error("una cuota no es permanente")
+	}
+}
