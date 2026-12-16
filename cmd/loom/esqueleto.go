@@ -192,7 +192,8 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 		anotar(idioma.T("capturas de la interfaz actual"))
 	}
 	antes, sinSesion := capturas.SinRepetir(capturasDeBase(root, r.Path, r.Commit, cfg.Pantallas, func(dir string, p capturas.Pantallas) []string {
-		return tomarCapturas(ctx, r.Path, p, r.Puerto, dir)
+		fotos, _ := tomarCapturas(ctx, r.Path, p, r.Puerto, dir)
+		return fotos
 	}))
 	etapa("capturas", desde)
 	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Modular: slices.Contains(cfg.DNA, dnaarq.ModularMonolith), RaizModulos: cfg.RaizDeModulos(), Capturas: antes, SinSesion: sinSesion}
@@ -707,24 +708,29 @@ func guardarLogEsqueleto(root, id string, vuelta int, prompt string, res executo
 
 // tomarCapturas fotografía la interfaz si el proyecto declara cómo
 // levantarla. Degrada en abierto: sin navegador (y sin poder instalarlo)
-// o si la app no levanta, avisa y sigue sin capturas.
-func tomarCapturas(ctx context.Context, dir string, p capturas.Pantallas, puerto int, outDir string) []string {
+// o si la app no levanta, avisa y sigue sin capturas. corte dice dónde se
+// cortó el script de flujos, o "".
+func tomarCapturas(ctx context.Context, dir string, p capturas.Pantallas, puerto int, outDir string) (fotos []string, corte string) {
 	if p.Vacia() {
-		return nil
+		return nil, ""
 	}
 	if !p.EsTerminal() && capturas.Navegador() == "" {
 		out.Line(idioma.T("· instalando chrome-headless-shell para las capturas (una vez por máquina)"))
 		if err := capturas.Instalar(ctx); err != nil {
 			out.Line(idioma.T("· sin capturas · %s"), err)
-			return nil
+			return nil, ""
 		}
 	}
-	fotos, err := capturas.Tomar(ctx, dir, p, puerto, room.Entorno(dir), outDir)
+	fotos, errScript, err := capturas.Tomar(ctx, dir, p, puerto, room.Entorno(dir), outDir)
 	if err != nil {
 		out.Line(idioma.T("· sin capturas · %s"), err)
-		return nil
+		return nil, ""
 	}
-	return fotos
+	if errScript != nil {
+		corte = strings.SplitN(errScript.Error(), "\n", 2)[0]
+		out.Line(idioma.T("· el script de flujos se cortó · quedan las capturas anteriores · %s"), corte)
+	}
+	return fotos, corte
 }
 
 // capturasDeBase devuelve las capturas de la interfaz en el commit de partida

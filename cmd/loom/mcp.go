@@ -63,7 +63,7 @@ var manualAgentes string
 // instruccionesMCP reach every MCP client on connect, so codex and opencode
 // get the same role the loom ide prompt gives claude.
 const instruccionesMCP = `loom turns a spec into verified code: it plans tasks and runs coding agents in isolated git worktrees, and only what passes its done_when command ships. You are the tech lead: interview the human, write the spec, set each task's permissions, launch and watch. The builders write the code, not you, unless the human asks you to fix something yourself: then do it, never refuse citing loom (loom_manual, "Hand fixes"). A small change (a few lines, one commit) does not need a spec: loom_patch applies it, runs your check and commits if green.
-Workflow: loom_map → interview (loom_spec_guide) → loom_spec_write → loom_apply_dry_run → loom_apply (if the architect asks, loom_answer and apply again) → loom_task_show/loom_task_set per task → loom_run → loom_board with wait: 600 (never poll: each call re-reads your whole context) → loom_ship (dry_run first) → loom_archive when ship all passed: one spec is one version.
+Workflow: loom_map → interview (loom_spec_guide) → loom_spec_write → loom_apply_dry_run → loom_apply (if the architect asks, loom_answer and apply again) → loom_task_show/loom_task_set per task → loom_run → loom_board with wait: 600 (never poll: each call re-reads your whole context) → loom_preview and ask the human: review, change or ship? → loom_ship (dry_run first) → loom_archive when ship all passed: one spec is one version.
 Heavy tools (apply, up, run, ship, redteam, heal) spend the human's quota and run detached: say what you launch first. A red task: read loom_task_logs before retrying; rerunning it unchanged stops at the first attempt. A stopped task whose agent asks: loom_answer with task, then loom_run: it continues where it was. Only tasks whose loom_task_show says tests_by examiner ban test paths: never strip them otherwise, never commit a task's tests to the base branch, never edit .loom/state by hand. loom_wrap turns a CLI, cURL, HAR capture or OpenAPI spec into bridge_* tools in this server.
 Before reading code, ask the map: loom_map (format: tree) for the whole architecture, loom_map with module for one module (purpose, layer, what it depends on, who uses and tests it, every file with its API). Open a file only once the map told you which one, and explain the architecture to the human from the map.
 Call loom_manual once for the full guide before your first heavy tool.`
@@ -292,6 +292,19 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
+		{Name: "loom_preview", Description: "Open the built version (_integra, or the only ready task's room) so the human can try it before shipping: web apps start in the background and return a URL; desktop apps run vista_previa from config; TUIs and projects with neither open in a tmux window. stop turns it off; ship and stop also do.",
+			Schema: schema(map[string]string{"stop": "boolean:turn the open preview off"}),
+			Call: func(a map[string]any) (string, error) {
+				dir, err := projectDir(a)
+				if err != nil {
+					return "", err
+				}
+				if on(a, "stop") {
+					return runQuick(exe, dir, []string{"preview", "--stop", "--plain"})
+				}
+				// instalar dependencias y esperar la app pasa de los 2 min de runQuick
+				return runQuickT(exe, dir, []string{"preview", "--plain"}, 10*time.Minute)
+			}},
 		quick("loom_stop", "Stop the run (run, up, apply) or delivery (ship) in progress and its agents.", nil, fixed("stop", "--json")),
 		{Name: "loom_theme_add", Description: "Save a custom color theme for the loom TUI and loom ide when the human asks for a new style. Start from a built-in theme (loom, nord, gruvbox, tokyo-night, catppuccin, rose-pine) and change only the colors that differ, as #RRGGBB; pick colors that keep text readable on the background. use applies it now.",
 			Schema: schema(map[string]string{"name": "string:theme name (letters, digits, dashes)", "from": "string:built-in theme to start from (default loom)",
@@ -354,11 +367,12 @@ func mcpTools(exe string) []mcp.Tool {
 			Call: func(a map[string]any) (string, error) {
 				return editTask(a, false)
 			}},
-		{Name: "loom_task_set", Description: "Set the contract of a task before it runs: only_touch (globs it may edit), dont_touch (globs it may not), exposes (public signatures it must provide), weight, max_retries, depends_on, network (its tests need the network), skills. Fields you omit stay as they are. Out-of-scope edits are reverted by code, so this is the real boundary.",
+		{Name: "loom_task_set", Description: "Set the contract of a task before it runs: only_touch (globs it may edit), dont_touch (globs it may not), exposes (public signatures it must provide), weight, max_retries, depends_on, network (its tests need the network), redo (design task: a visual rejection rebuilds it from scratch), skills. Fields you omit stay as they are. Out-of-scope edits are reverted by code, so this is the real boundary.",
 			Schema: schema(map[string]string{"id": "string:task id", "only_touch": "array:globs the task may edit", "dont_touch": "array:globs the task may not edit",
 				"exposes": "array:public signatures other tasks rely on, e.g. wol.Send(mac, addr string) error",
 				"weight":  "enum(light|medium|heavy):model weight of the task", "max_retries": "integer:attempts before the task stops",
 				"depends_on": "array:task ids that must finish first", "network": "boolean:its tests need network access (the sandbox keeps only loopback otherwise)",
+				"redo":   "boolean:design task only: if the visual review rejects it, rebuild its interface files from scratch instead of patching them",
 				"skills": "array:skills injected into the builder's prompt (loom_skills lists them); omitted = its role's, [] = none"}, "id"),
 			Call: func(a map[string]any) (string, error) {
 				return editTask(a, true)
@@ -448,7 +462,8 @@ func mcpTools(exe string) []mcp.Tool {
 				return args, nil
 			}),
 		heavy("loom_ship", "Deliver one ready task, or all of them in one PR.", map[string]string{"id": "string:task id", "all": "boolean:ship every ready task", "dry_run": "boolean:run the gate only",
-			"release": "boolean:formal release: also build the docker compose images (with all)", "tag": "string:release version; like release and leaves a local annotated tag"},
+			"release": "boolean:formal release: also build the docker compose images (with all)", "tag": "string:release version; like release and leaves a local annotated tag",
+			"no_visual": "boolean:ship all although this version has no approved visual review (only after looking at the screens; it goes in the PR)"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"ship"}
 				if id := str(a, "id"); id != "" {
@@ -457,6 +472,9 @@ func mcpTools(exe string) []mcp.Tool {
 					args = append(args, "--all")
 				} else {
 					return nil, errors.New("pass id or all")
+				}
+				if on(a, "no_visual") {
+					args = append(args, "--no-visual")
 				}
 				if on(a, "dry_run") {
 					args = append(args, "--dry-run")
@@ -730,7 +748,7 @@ func terminoVuelo(dir string) string {
 	b, _ := os.ReadFile(v.log)
 	fin := fmt.Sprintf("\n%s ended (%s) · last lines:\n%s", filepath.Base(v.log), estado, strings.Join(ultimasLineas(string(b)), "\n"))
 	if root, err := config.RepoRoot(dir); err == nil {
-		if a := avisoJuicio(root, v.inicio); a != "" {
+		if a := avisoJuicio(root, v.inicio, ""); a != "" {
 			fin += "\n" + a
 		}
 	}
@@ -779,6 +797,9 @@ func boardDelta(dir, raw string, full bool) (string, error) {
 			detalle, _ := f["detalle"].(string)
 			if q, _ := f["consulta"].(string); q != "" {
 				detalle = agentePregunta + enUnaLinea(q, 800)
+			}
+			if m, _ := f["modelo"].(string); m != "" {
+				detalle = strings.TrimSuffix("model "+m+" · "+detalle, " · ")
 			}
 			ahora[id] = estado + "|" + detalle
 			titulos[id], _ = f["titulo"].(string)
@@ -971,6 +992,9 @@ func editTask(a map[string]any, set bool) (string, error) {
 		if v, ok := a["network"].(bool); ok {
 			t.Red = v
 		}
+		if v, ok := a["redo"].(bool); ok {
+			t.Rehacer = v
+		}
 		if w := str(a, "weight"); w != "" {
 			t.Peso = task.NormalizarPeso(w)
 		}
@@ -1039,7 +1063,7 @@ func vistaTarea(t task.Task) map[string]any {
 		"id": t.ID, "title": t.Titulo, "why": t.Porque, "done_when": t.ListoCuando,
 		"only_touch": t.TocarSolo, "dont_touch": t.NoTocar, "depends_on": t.DependeDe,
 		"exposes": t.Expone, "uses": t.Usa, "weight": task.PesoEn(t.Peso),
-		"max_retries": t.LimiteIntentos, "max_lines": t.LimiteLineas, "network": t.Red, "skills": t.Skills,
+		"max_retries": t.LimiteIntentos, "max_lines": t.LimiteLineas, "network": t.Red, "redo": t.Rehacer, "skills": t.Skills,
 	}
 }
 

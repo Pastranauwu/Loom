@@ -299,6 +299,10 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 	var results []runResult
 	procesadas := map[string]bool{}
 	integrada := map[string]bool{}
+	gastar := func(e executor.Executor, tk loop.Tokens) {
+		ventanasReg.Registrar(e.Name(), tk.Gasto())
+		presupuesto.Gastar(tk.Gasto())
+	}
 
 	tieneDeps := verdesSinEntregar(ctx, root, aprobadas)
 	for _, t := range aprobadas {
@@ -408,6 +412,7 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 		}
 		sort.Slice(verdes, func(i, j int) bool { return verdes[i].ID < verdes[j].ID })
 		nuevas := 0
+		recien := map[string]bool{}
 		for _, v := range verdes {
 			if salida, err := room.Integrar(ctx, root, v.ID); err != nil {
 				results = append(results, runResult{
@@ -417,10 +422,21 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 				continue
 			}
 			integrada[v.ID] = true
+			recien[v.ID] = true
 			nuevas++
 		}
 		if nuevas > 0 {
 			if r := suiteDeOla(ctx, root, cfg, aprobadas, integrada, instalar, func(t task.Task) runResult {
+				return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
+			}); r != nil {
+				for i := range results {
+					if results[i].ID == r.ID {
+						results[i] = *r
+					}
+				}
+			}
+			// la base de diseño se juzga antes de que lo demás se apoye en ella
+			if r := visualTemprana(ctx, root, cfg, ex, aprobadas, recien, instalar, gastar, func(t task.Task) runResult {
 				return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
 			}); r != nil {
 				for i := range results {
@@ -437,10 +453,6 @@ func ejecutarOlas(ctx context.Context, root string, cfg config.Config, ex execut
 	}
 	if ctx.Err() != nil {
 		return results
-	}
-	gastar := func(e executor.Executor, tk loop.Tokens) {
-		ventanasReg.Registrar(e.Name(), tk.Gasto())
-		presupuesto.Gastar(tk.Gasto())
 	}
 	if r := visualFinal(ctx, root, cfg, ex, aprobadas, tieneDeps, instalar, gastar, func(t task.Task) runResult {
 		return correrUno(ctx, root, cfg, ex, modelo, room.IntegrationBranch, constitucion, presupuesto, ventanasReg, t)
@@ -1685,7 +1697,7 @@ func fasesVivas(root string, ids []string) map[string]tui.FaseRun {
 			DesdeFase:   l.DesdeFase,
 			Entrada:     l.Tokens.Entrada,
 			Salida:      l.Tokens.Salida,
-			Atascada:    l.EnFaseDesde() >= standup.UmbralAtasco,
+			Atascada:    l.Quieto() >= standup.UmbralAtasco,
 			Actividad:   l.Actividad,
 			Actividades: l.Actividades,
 		}

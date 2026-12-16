@@ -28,6 +28,7 @@ type boardRow struct {
 	Weight     string     `json:"weight,omitempty"`
 	Exposes    []string   `json:"exposes,omitempty"`
 	MaxRetries int        `json:"max_retries,omitempty"`
+	Modelo     string     `json:"modelo,omitempty"` // el del último intento: el que corrió de verdad
 	Hijos      []boardRow `json:"hijos,omitempty"`
 }
 
@@ -96,6 +97,9 @@ func runBoard(quieto bool) error {
 		}
 		row := boardRow{ID: t.ID, Titulo: t.Titulo, Estado: s.Estado, Hijos: hijosBoardRow(root, nodos, t.ID),
 			Weight: task.PesoEn(t.Peso), Exposes: t.Expone, MaxRetries: t.LimiteIntentos}
+		if as, _ := loop.ReadAttempts(root, t.ID); len(as) > 0 {
+			row.Modelo = as[len(as)-1].Modelo
+		}
 		// una tarea en curso puede tener encima una corrida muerta: el
 		// estado en disco dice `en_curso` para siempre porque nadie lo
 		// bajó. Decirlo es el punto del tablero — antes se pintaba igual
@@ -206,7 +210,11 @@ func imprimirGrupo(nombre string, rows []boardRow) {
 		return
 	}
 	for _, r := range rows {
-		out.Line("%-20s %s  %s", nombre, r.ID, r.Titulo)
+		if r.Modelo != "" {
+			out.Line("%-20s %s  %s  [%s]", nombre, r.ID, r.Titulo, r.Modelo)
+		} else {
+			out.Line("%-20s %s  %s", nombre, r.ID, r.Titulo)
+		}
 		nombre = ""
 		if r.Detalle != "" {
 			out.Line("%-20s     %s", "", r.Detalle)

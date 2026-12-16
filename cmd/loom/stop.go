@@ -116,6 +116,9 @@ func newStopCmd() *cobra.Command {
 				}
 				_ = os.Remove(marca)
 			}
+			if apagarVista(root) {
+				out.Line(idioma.T("vista previa apagada"))
+			}
 			if len(paradosPids) == 0 {
 				out.Line(idioma.T("no hay corrida en curso"))
 				return nil
@@ -167,6 +170,8 @@ func tomarEntrega(root string) (func(), error) {
 	if err := os.WriteFile(p, []byte(pid), 0o644); err != nil {
 		return nil, err
 	}
+	// la vista previa ocupa puerto y carpeta de lo que se va a entregar
+	apagarVista(root)
 	return func() {
 		if b, err := os.ReadFile(p); err == nil && strings.TrimSpace(string(b)) == pid {
 			_ = os.Remove(p)

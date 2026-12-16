@@ -23,6 +23,7 @@ What code enforces, so you do not need to ask for it in prompts:
 - Tests run in a bwrap sandbox: read-only root, clean /tmp, no network unless the task sets `network: true`.
 - Interface tasks get their screenshots judged by a visual reviewer. A task with green tests can still look wrong.
 - What cannot be verified is reported with a warning, never skipped silently.
+- Never loosen a test, a limit or a `done_when` to get a task green or shipped: reopen the task with the failure in its notes.
 
 ## The normal workflow
 
@@ -48,7 +49,8 @@ What code enforces, so you do not need to ask for it in prompts:
    A task stops on its own when two attempts in a row end in the same failure: the reason names the test and what the agent said last.
    Rerunning the same contract unchanged stops at the first attempt that changes nothing; the cap is per task and resets only when the contract changes or its agent gets an answer.
 8. Before calling interface work done, open `.loom/runs/_visual/final-1/` (and `final-2/` if the design task was reopened) yourself. `.loom/runs/_visual/veredicto.json` holds the verdict: `conforme`, `cambios` (see `pendiente.md`) or `sin_juicio` with the reason. When it is not `conforme`, `loom_status` and `loom ship` say so.
-9. `loom_ship` with `dry_run` first (gate only), then `all` for one PR. Use `release` or `tag` only for a formal release:
+9. Before shipping, `loom_preview` opens the built version (web: a URL; desktop: the app; TUI or none: a tmux window) and ask the human: review it, change it, or ship it? Changes are new requirements or tasks and another `loom_run`; then preview again. `loom_ship` turns the preview off.
+   `loom_ship` with `dry_run` first (gate only), then `all` for one PR. Use `release` or `tag` only for a formal release:
    they also build the docker images.
 
 10. `loom_archive` once `ship all` passed every acceptance command. That closes the version.
@@ -86,13 +88,14 @@ follow them with `loom_board` and `loom_log`. They spend the human's quota, so a
 | `loom_ps` | List active tasks with agent and branch. |
 | `loom_answer` | Answer the architect's questions, one per question in order (empty = its default), then `loom_apply` again. With `task`, answer a stopped task whose agent asked, then `loom_run`. |
 | `loom_task_show` | Read one contract. |
-| `loom_task_set` | Change one contract before it runs: only_touch, dont_touch, exposes, weight (light\|medium\|heavy), max_retries, depends_on, network, skills. Omitted fields stay as they are. |
+| `loom_task_set` | Change one contract before it runs: only_touch, dont_touch, exposes, weight (light\|medium\|heavy), max_retries, depends_on, network, redo (design task: a visual rejection rebuilds it from scratch instead of patching), skills. Omitted fields stay as they are. |
 | `loom_patch` | Fast path for a small change you make yourself: `edits` (path, old, new: exact replacement, `old` must appear once; empty `old` creates the file), `check` (the command that proves it) and `message` (Conventional Commit). Green commits on the current branch with trailer `Agent: conductor`; red undoes everything and returns the output. At most 5 edits and 6 KB: bigger is a task, write it in the spec. Refuses while green tasks are unshipped (ship first) and on files with uncommitted changes. The human approves each call. |
 | `loom_skills` | The skill dictionary: what each skill is for, which roles get it by default, which are yours and which are installed. |
 | `loom_check` | Run one task's done_when and report. |
 | `loom_task_logs` | See every attempt of a task: what the agent did and why it failed, plus why it stopped (`motivo`) and the question its agent asks (`consulta`). |
 | `loom_run`* | Run pending tasks. `agents` sets parallelism, `retry` revives stopped tasks and reuses their work. |
 | `loom_up`* | Plan and run from a request or the spec. `ship` opens the PR at the end. |
+| `loom_preview` | Open the built version (_integra) for the human to look at before shipping: URL for web, the app for desktop (`vista_previa` in config), a tmux window for TUI or a shell. `stop` turns it off. |
 | `loom_stop` | Stop the run (run, up, apply) or the delivery (ship) and its agents. |
 | `loom_theme_add` | Save a custom color theme when the human asks for a new style: start from a built-in one and change only the colors that differ (#RRGGBB); `use` applies it. |
 | `loom_status` | One line: base branch and tip, `_integra` tip, green tasks not shipped, pending and stopped. Check it before shipping or when branches confuse you. |
@@ -100,7 +103,7 @@ follow them with `loom_board` and `loom_log`. They spend the human's quota, so a
 | `loom_clean` | Free rooms and branches of shipped tasks and of tasks with no contract. |
 | `loom_archive` | Close the version after `loom_ship` `all` passed: files the spec and result, sets the shipped tasks aside, blanks the spec. |
 | `loom_log` | Read new lines of a detached run's log. |
-| `loom_ship`* | Deliver one task (`id`) or all ready ones (`all`). `dry_run`, `release` and `tag` are available. |
+| `loom_ship`* | Deliver one task (`id`) or all ready ones (`all`). `dry_run`, `release` and `tag` are available. With interface tasks, `all` refuses a version without an approved visual review; `no_visual` ships anyway and says so in the PR: use it only after the human looked at the screens. |
 | `loom_redteam`* | Have a saboteur write hostile tests against what a task exposes. Only a crash that reproduces twice counts. `reopen` turns it into a failing test in the task; `keep_tests` keeps the attack tests. |
 | `loom_heal`* | Give it a stacktrace or log. It adds the missing rule and acceptance criterion to the spec and runs a corrective task. `dry_run` shows only the diagnosis. |
 | `loom_dna` | List, show, add or remove design archetypes injected into every prompt: hexagonal, zero-deps, crash-early, functional-core. zero-deps and hexagonal are also enforced at ship. |
@@ -158,7 +161,8 @@ loom does not store API keys. Each CLI uses its own login, and `loom_doctor` nev
   Different CLIs can be mixed in one config.
 - Savings, on by default: a medium task starts on the light model, gets 2 attempts and then escalates to medium.
   A light model on opencode (`deepseek/...`) with a claude medium only runs light tasks: medium ones start on medium.
-  `escalate_after: N` or `off` changes that. Nothing escalates to heavy on its own: heavy is for the architect and planner.
+  `escalate_after: N` or `off` changes that. Nothing escalates to heavy on its own: heavy runs the architect, the planner and tasks with `weight: heavy`
+  (`heavy_builder: <model>` builds those on another model, for example the medium one to save).
 - The visual reviewer needs a model that sees images: one that cannot (deepseek) is swapped for another weight or the review turns off with a warning. If the reviewer fails (no credit, down), it retries once with another weight that sees images. `loom doctor` shows the model and its fallback.
   It uses the medium model and sees at most 5 screenshots (`screens_max`), starting with the component
   sheet (`screens_sample`).

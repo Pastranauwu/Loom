@@ -1,8 +1,11 @@
 package main
 
 import (
+	"io"
+
 	"context"
 	"errors"
+	"github.com/Pastranauwu/loom/internal/ui"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/Pastranauwu/loom/internal/executor"
 	"github.com/Pastranauwu/loom/internal/loop"
+	"github.com/Pastranauwu/loom/internal/spec"
 	"github.com/Pastranauwu/loom/internal/task"
 )
 
@@ -55,7 +59,7 @@ func TestTareaDeDisenoEsLaRaizDeLaInterfaz(t *testing.T) {
 // La reapertura visual deja la crítica y la marca (tope de una vez) y no
 // toca listo_cuando: lo que se pide es que se vea.
 func TestConCriticaVisualMarcaYNoTocaListoCuando(t *testing.T) {
-	x := conCriticaVisual(task.Task{ListoCuando: "go test ./...", Notas: "reglas"}, "más contraste")
+	x := conCriticaVisual(task.Task{ListoCuando: "go test ./...", Notas: "reglas"}, marcaVisual, "más contraste", false)
 	if x.ListoCuando != "go test ./..." {
 		t.Errorf("listo_cuando cambió: %q", x.ListoCuando)
 	}
@@ -183,15 +187,128 @@ func TestAvisoJuicio(t *testing.T) {
 	if err := os.MkdirAll(salida, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	guardarJuicio(salida, visualSinJuicio, "· sin saldo", "")
-	if a := avisoJuicio(root, time.Time{}); !strings.Contains(a, "sin saldo") {
+	guardarJuicio(salida, visualSinJuicio, "· sin saldo", "", "")
+	if a := avisoJuicio(root, time.Time{}, ""); !strings.Contains(a, "sin saldo") {
 		t.Fatalf("aviso = %q, quiero el motivo", a)
 	}
-	if a := avisoJuicio(root, time.Now().Add(time.Hour)); a != "" {
+	if a := avisoJuicio(root, time.Now().Add(time.Hour), ""); a != "" {
 		t.Fatalf("veredicto viejo avisó: %q", a)
 	}
-	guardarJuicio(salida, visualConforme, "", "")
-	if a := avisoJuicio(root, time.Time{}); a != "" {
+	guardarJuicio(salida, visualConforme, "", "", "abc")
+	if a := avisoJuicio(root, time.Time{}, ""); a != "" {
 		t.Fatalf("conforme avisó: %q", a)
+	}
+	// ship pregunta por la versión que entrega: conforme de otra no vale
+	if a := avisoJuicio(root, time.Time{}, "abc"); a != "" {
+		t.Fatalf("conforme de esta versión avisó: %q", a)
+	}
+	if a := avisoJuicio(root, time.Time{}, "def"); !strings.Contains(a, "another version") {
+		t.Fatalf("aviso = %q, quiero que diga que es de otra versión", a)
+	}
+	os.Remove(filepath.Join(salida, archivoJuicio))
+	if a := avisoJuicio(root, time.Time{}, "def"); a == "" {
+		t.Fatal("sin veredicto ship no avisó")
+	}
+}
+
+func TestCompuertaVisual(t *testing.T) {
+	root := t.TempDir()
+	salida := filepath.Join(loop.RunsDir(root), "_visual")
+	if err := os.MkdirAll(salida, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	guardarJuicio(salida, visualSinJuicio, "· sin saldo", "", "")
+	conUI := []task.Task{{ID: "T-001", TocarSolo: []string{"web/app.css"}}}
+	previo := out
+	out = ui.New(io.Discard, false)
+	t.Cleanup(func() { sinVisualFlag = false; out = previo })
+
+	if _, err := compuertaVisual(root, []task.Task{{ID: "T-002", TocarSolo: []string{"api.go"}}}, false); err != nil {
+		t.Fatalf("sin interfaz frenó: %v", err)
+	}
+	if _, err := compuertaVisual(root, conUI, false); err == nil || !strings.Contains(err.Error(), "no-visual") {
+		t.Fatalf("sin juicio no frenó: %v", err)
+	}
+	if aviso, err := compuertaVisual(root, conUI, true); err != nil || aviso != "" {
+		t.Fatalf("dry-run frenó o dejó aviso: %q %v", aviso, err)
+	}
+	sinVisualFlag = true
+	if aviso, err := compuertaVisual(root, conUI, false); err != nil || !strings.Contains(aviso, "--no-visual") {
+		t.Fatalf("--no-visual: %q %v, quiero la línea para el PR", aviso, err)
+	}
+}
+
+func TestCriteriosDeAspecto(t *testing.T) {
+	got := criteriosDeAspecto([]spec.Acceptance{
+		{Criterion: "La pantalla se ve como una tarjeta de vidrio"},
+		{Criterion: "Uses the brand palette"},
+		{Criterion: "Login works", Command: "go test ./..."},
+		{Criterion: "El layout cabe en celular", Command: "npm test"},
+		{Criterion: "Responde en menos de 200 ms"},
+	})
+	if len(got) != 2 || !strings.Contains(got[0], "vidrio") || !strings.Contains(got[1], "palette") {
+		t.Fatalf("criterios de aspecto: %q", got)
+	}
+	p := pedidoVisual(task.Task{}, nil, got)
+	if !strings.Contains(p, "vidrio") || !strings.Contains(p, "screenshots") {
+		t.Fatalf("pedido sin criterios: %s", p)
+	}
+}
+
+// Rehacer de cero devuelve a la base los archivos de interfaz que la tarea
+// cambió (y borra los que creó), conserva lo demás y lo deja en un commit.
+func TestRehacerDeCeroDevuelveLaInterfaz(t *testing.T) {
+	root := repoTemporal(t)
+	escribir := func(f, s string) {
+		if err := os.WriteFile(filepath.Join(root, f), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func(msg string) string {
+		if out, err := gitEn(root, "add", "-A"); err != nil {
+			t.Fatal(out)
+		}
+		if out, err := gitEn(root, "commit", "-qm", msg); err != nil {
+			t.Fatal(out)
+		}
+		h, _ := gitEn(root, "rev-parse", "HEAD")
+		return strings.TrimSpace(h)
+	}
+	escribir("a.css", "base")
+	escribir("b.go", "base")
+	base := commit("base")
+	escribir("a.css", "rechazado")
+	escribir("c.css", "nuevo")
+	escribir("b.go", "lógica")
+	commit("wip")
+
+	if err := rehacerDeCero(root, base, "T-001"); err != nil {
+		t.Fatal(err)
+	}
+	leer := func(f string) string { b, _ := os.ReadFile(filepath.Join(root, f)); return string(b) }
+	if leer("a.css") != "base" || leer("b.go") != "lógica" {
+		t.Errorf("a.css=%q b.go=%q", leer("a.css"), leer("b.go"))
+	}
+	if _, err := os.Stat(filepath.Join(root, "c.css")); err == nil {
+		t.Error("c.css debió borrarse")
+	}
+	if msg, _ := gitEn(root, "log", "-1", "--format=%s"); !strings.Contains(msg, "rehacer de cero") {
+		t.Errorf("sin commit de vuelta: %q", msg)
+	}
+	if err := rehacerDeCero(root, "", "T-001"); err == nil {
+		t.Error("sin punto de partida debió fallar")
+	}
+}
+
+// La marca temprana también cuenta como retoque, y la reapertura de cero
+// pide empezar otra vez.
+func TestMarcaTempranaYDeCero(t *testing.T) {
+	x := conCriticaVisual(task.Task{}, marcaTemprana, "otra paleta", false)
+	if !retoqueVisual(x) {
+		t.Error("la marca temprana debió contar como retoque")
+	}
+	y := conCriticaVisual(task.Task{}, marcaVisual, "otra paleta", true)
+	if !strings.Contains(y.Notas, "from scratch") || !strings.Contains(y.Notas, "otra paleta") {
+		t.Errorf("de cero sin pedido de empezar: %q", y.Notas)
 	}
 }

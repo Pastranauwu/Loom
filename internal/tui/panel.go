@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -368,6 +370,16 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 		for _, p := range ps {
 			avance = append(avance, estilo.Render("  "+strings.TrimRight(p, " ")))
 		}
+	}
+	// ponytail: no valida que el pid siga vivo; preview --stop, stop y
+	// ship borran la marca, una app que se cayó sola la deja
+	var vista struct{ URL, Dir string }
+	if b, err := os.ReadFile(filepath.Join(m.root, ".loom", "preview.json")); err == nil && json.Unmarshal(b, &vista) == nil {
+		donde := vista.URL
+		if donde == "" {
+			donde = vista.Dir
+		}
+		avance = append(avance, lipgloss.NewStyle().Foreground(presion).Render(cortarCeldas(idioma.T("vista previa en")+" "+donde, w)))
 	}
 	if len(avance) > 0 {
 		avance = append(avance, "")

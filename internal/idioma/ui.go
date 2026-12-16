@@ -16,6 +16,23 @@ func T(es string) string {
 // textos maps each Spanish UI text to its English version. Keep the printf
 // verbs in the same order.
 var textos = map[string]string{
+	"varias tareas listas sin integrar · corre loom run para armarlas": "several ready tasks not integrated · run loom run to build them",
+	"sin versión armada sin entregar · se abre la base":                "no built version left to ship · opening the base",
+	"aviso · dependencias sin instalar · %v":                           "warning · dependencies not installed · %v",
+	"estás en la versión armada · %s · sal con exit":                   "you are in the built version · %s · leave with exit",
+	"sin terminal ni tmux · abre una terminal y corre: cd %s && %s":    "no terminal or tmux · open a terminal and run: cd %s && %s",
+	"tmux no abrió la ventana · %v":                                    "tmux did not open the window · %v",
+	"no se pudo levantar la app · %w":                                  "could not start the app · %w",
+	"la app se cerró al abrir · detalle en %s":                         "the app closed on start · details in %s",
+	"la app no respondió en %s · %v · detalle en %s":                   "the app did not answer at %s · %v · details in %s",
+	"aviso · la semilla falló · detalle en %s":                         "warning · the seed failed · details in %s",
+	"vista previa apagada":                                             "preview turned off",
+	"no hay vista previa abierta":                                      "no preview open",
+	"vista previa en %s · apágala con loom preview --stop":             "preview at %s · turn it off with loom preview --stop",
+	"usuario %s · clave %s":                                            "user %s · password %s",
+	"vista previa en la ventana de tmux «vista» · %s":                  "preview in the tmux window «vista» · %s",
+	"vista previa abierta · %s · apágala con loom preview --stop":      "preview open · %s · turn it off with loom preview --stop",
+	"vista previa en":             "preview at",
 	"· vía del plan: %s":          "· plan route: %s",
 	"arquitecto · sin config: %v": "architect · no config: %v",
 	"un modelo barato juzga el tamaño al aplicar · chico sin arquitecto, complejo con arquitecto · %d requerimientos, %d caracteres": "a cheap model judges the size on apply · small goes without architect, complex goes to the architect · %d requirements, %d characters",

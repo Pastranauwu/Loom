@@ -36,7 +36,11 @@ type Config struct {
 	// Release es la rama que solo recibe versiones: `archive` deja ahí un
 	// commit por versión con su tag y su resumen. Vacío: sin releases.
 	Release string `json:"release,omitempty"`
-	Pruebas string `json:"pruebas"`
+	// VistaPrevia abre la app armada para que el humano la vea antes de
+	// entregar (loom preview): escritorio, juego o lo que no sea web ni
+	// TUI. Vacío: se deduce de Pantallas o se abre una shell.
+	VistaPrevia string `json:"vista_previa,omitempty"`
+	Pruebas     string `json:"pruebas"`
 	// Cli fija el CLI de agente por defecto (opencode | claude). Se llama
 	// "cli" y no "ejecutor" a propósito: ese nombre ya lo usa el rol
 	// `ejecutor` dentro de `proveedores`, y kv.Pairs no distingue
@@ -101,7 +105,7 @@ type Config struct {
 	// before it ships, and whether a confirmed crash stops the PR.
 	Redteam string `json:"redteam,omitempty"`
 	// HeavyBuilder is the model of builders on heavy tasks. Empty = the
-	// medium model: the heavy one is for the architect and heal.
+	// heavy model; set it to the medium one to save.
 	HeavyBuilder string `json:"heavy_builder,omitempty"`
 	// EscalarTras es cuántos intentos tiene el modelo barato antes de
 	// subir un escalón. 0 = DefaultEscalarTras; -1 (off) = las tareas
@@ -295,6 +299,9 @@ func (c Config) Save(root string) error {
 	fmt.Fprintf(&b, "base: %s\n", c.Base)
 	if c.Release != "" {
 		fmt.Fprintf(&b, "release: %s\n", c.Release)
+	}
+	if c.VistaPrevia != "" {
+		fmt.Fprintf(&b, "vista_previa: %s\n", kv.Quote(c.VistaPrevia))
 	}
 	fmt.Fprintf(&b, "pruebas: %s\n", c.Pruebas)
 	if !c.Pantallas.Vacia() {
@@ -560,17 +567,19 @@ func (c Config) ModeloPeso(peso string) string {
 }
 
 // ModeloConstructor is the model a builder runs a task of that weight on.
-// Only the architect, the planner and heal use the heavy model: a builder
-// on a heavy task gets the medium one unless heavy_builder says otherwise.
+// A heavy task runs on the heavy model, as the plan asked; heavy_builder
+// overrides it (set it to the medium model to save), and without a heavy
+// model it falls to the medium one.
 func (c Config) ModeloConstructor(peso string) string {
 	peso = c.PesoInicial(peso)
 	if peso == "pesada" {
 		if c.HeavyBuilder != "" {
 			return c.HeavyBuilder
 		}
-		if m := c.ModeloPeso("media"); m != "" {
+		if m := c.ModeloPeso("pesada"); m != "" {
 			return m
 		}
+		return c.ModeloPeso("media")
 	}
 	return c.ModeloPeso(peso)
 }
@@ -609,7 +618,7 @@ func (c Config) IntentosAntesDeEscalar() int {
 
 // PesoInicial es el peso con que arranca el constructor: con ahorro, una
 // tarea media empieza en el modelo liviano y escala al medio si no sale.
-// La pesada no baja: ya corre en el medio (ModeloConstructor).
+// La pesada no baja: el plan la pidió en el modelo pesado.
 func (c Config) PesoInicial(peso string) string {
 	if peso == "" {
 		peso = c.PesoPorDefecto()
@@ -670,6 +679,8 @@ func Parse(data []byte) (Config, error) {
 			cfg.Base = kv.Unquote(p.Value)
 		case "release":
 			cfg.Release = kv.Unquote(p.Value)
+		case "vista_previa", "preview":
+			cfg.VistaPrevia = kv.Unquote(p.Value)
 		case "pruebas":
 			cfg.Pruebas = kv.Unquote(p.Value)
 		case "cli":

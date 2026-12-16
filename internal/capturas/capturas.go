@@ -192,6 +192,10 @@ func escala(ancho int) float64 {
 // build de producción.
 var Espera = 3 * time.Minute
 
+// Esperar espera a que url responda, como antes de capturar: lo usa la
+// vista previa, que deja la app viva.
+func Esperar(ctx context.Context, url string) error { return esperar(ctx, url, Espera) }
+
 // Navegador devuelve un navegador que sabe capturar en headless, o "".
 // chrome-headless-shell (el de Playwright) primero: no abre perfil ni
 // ventana. Brave queda fuera: en headless se cuelga con --screenshot.
@@ -228,12 +232,11 @@ func Instalar(ctx context.Context) error {
 
 // Tomar levanta la app en dir con PORT=puerto, espera a que responda y
 // captura cada ruta en outDir. La app se apaga al terminar, falle o no.
-// Si el script de flujos falla, sus capturas se descartan: una página
-// rota a mitad de flujo le haría rechazar al revisor algo que no es de
-// la tarea (el script abría /agregar y caía en un 404).
-func Tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []string, outDir string) ([]string, error) {
-	fotos, _, err := tomar(ctx, dir, p, puerto, env, outDir, true)
-	return fotos, err
+// Si el script de flujos falla, se quedan las capturas que alcanzó a
+// tomar (un timeout en la quinta tiraba cuatro buenas) y corte dice
+// dónde se cortó: quien las juzgue no debe pedir las que faltan.
+func Tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []string, outDir string) (fotos []string, corte, err error) {
+	return tomar(ctx, dir, p, puerto, env, outDir, true)
 }
 
 // ErrNoLevanta distingue la app que no arranca del script de flujos que
@@ -371,11 +374,10 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 		if err != nil {
 			texto, _ := os.ReadFile(salida.Name())
 			errScript = fmt.Errorf(idioma.T("el script de flujos falló (%v): %s"), err, ultimasN(string(texto), 12))
-		} else {
-			extra, _ := filepath.Glob(filepath.Join(flujos, "*.png"))
-			sort.Strings(extra)
-			fotos = append(fotos, extra...)
 		}
+		extra, _ := filepath.Glob(filepath.Join(flujos, "*.png"))
+		sort.Strings(extra)
+		fotos = append(fotos, extra...)
 	}
 	return fotos, errScript, nil
 }

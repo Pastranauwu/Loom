@@ -276,6 +276,10 @@ func TestBoardDeltaLlevaLaPregunta(t *testing.T) {
 	if err != nil || got != "T-001 detenido a · its agent asks: ¿archivar o borrar?" {
 		t.Fatalf("delta = %q %v", got, err)
 	}
+	raw = `{"listo":[{"id":"T-002","titulo":"b","modelo":"opus"}]}`
+	if got, _ := boardDelta(t.TempDir(), raw, false); got != "T-002 listo b · model opus" {
+		t.Fatalf("delta sin el modelo = %q", got)
+	}
 }
 
 func TestUltimasLineasConservaLosAvisosDelPlan(t *testing.T) {

@@ -7,3 +7,4 @@
 - **`tope_arquitecto_usd` es por invocación del arquitecto, a precio de lista y solo con claude:** con suscripción no es dinero cobrado, es la misma cuenta que usa el CLI para cortar.
 - **La base por defecto es la rama actual (`DetectBaseBranch`), no `main`:** en un repo con ramas de feature los agentes partían de otro código y la entrega caía en otra rama. `main`/`master` solo si se está en una rama `loom/*` o sin rama.
 - **Revisor y examinador caen a `media`, nunca a `pesada` (`ModeloRol`); sin `modelos:` y con claude, `medioPorDefecto` (cmd/loom) da sonnet:** con "" claude usa el default de la cuenta, que puede ser opus.
+- **`vista_previa` (`preview`) es solo para `loom preview`:** el comando que abre una app de escritorio o juego. Web y TUI salen de `pantallas_*`; no lo uses para capturas.

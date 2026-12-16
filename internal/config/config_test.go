@@ -778,7 +778,7 @@ func TestRedteamEnConfig(t *testing.T) {
 
 func TestModeloConstructorYTechLead(t *testing.T) {
 	c := Config{Modelos: map[string]string{"liviana": "haiku", "media": "sonnet", "pesada": "opus"}}
-	for peso, quiero := range map[string]string{"liviana": "haiku", "media": "haiku", "pesada": "sonnet"} {
+	for peso, quiero := range map[string]string{"liviana": "haiku", "media": "haiku", "pesada": "opus"} {
 		if got := c.ModeloConstructor(peso); got != quiero {
 			t.Errorf("constructor %s = %q, quiero %q", peso, got, quiero)
 		}
@@ -789,9 +789,13 @@ func TestModeloConstructorYTechLead(t *testing.T) {
 	if got := ModeloRol(c, "techlead"); got != "sonnet" {
 		t.Errorf("techlead = %q, quiero sonnet", got)
 	}
-	c.HeavyBuilder = "opus"
-	if got := c.ModeloConstructor("pesada"); got != "opus" {
-		t.Errorf("heavy_builder = %q, quiero opus", got)
+	c.HeavyBuilder = "sonnet"
+	if got := c.ModeloConstructor("pesada"); got != "sonnet" {
+		t.Errorf("heavy_builder = %q, quiero sonnet", got)
+	}
+	sinPesado := Config{Modelos: map[string]string{"media": "sonnet"}}
+	if got := sinPesado.ModeloConstructor("pesada"); got != "sonnet" {
+		t.Errorf("sin pesado = %q, quiero sonnet", got)
 	}
 	c2, err := Parse([]byte("heavy_builder: sonnet\n"))
 	if err != nil || c2.HeavyBuilder != "sonnet" {

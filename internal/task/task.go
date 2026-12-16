@@ -78,6 +78,9 @@ type Task struct {
 	// Red: las pruebas de la tarea necesitan red. Sin ella el sandbox
 	// las corre con --unshare-net (solo loopback).
 	Red bool `json:"red,omitempty"`
+	// Rehacer: la próxima reapertura por revisión visual arranca de
+	// cero (archivos de interfaz como en la base, sesión nueva).
+	Rehacer bool `json:"rehacer,omitempty"`
 	// LimiteSubtareas topa cuántas subtareas puede proponer la
 	// descomposición, mismo espíritu que LimiteIntentos: sin techo, una
 	// tarea recursiva puede gastar tokens sin límite.
@@ -303,6 +306,15 @@ func Parse(data []byte) (Task, error) {
 			default:
 				err = fmt.Errorf(idioma.T("network inválido: %s · usa true o false"), p.Value)
 			}
+		case "redo", "rehacer":
+			switch kv.Unquote(p.Value) {
+			case "true":
+				t.Rehacer = true
+			case "false":
+				t.Rehacer = false
+			default:
+				err = fmt.Errorf(idioma.T("redo inválido: %s · usa true o false"), p.Value)
+			}
 		default:
 			// campos desconocidos o del futuro: se toleran con aviso para
 			// que contratos con campos nuevos no rompan binarios existentes ni reportes.
@@ -414,6 +426,9 @@ func (t Task) Marshal() []byte {
 	}
 	if t.Red {
 		fmt.Fprintf(&b, "network: true\n")
+	}
+	if t.Rehacer {
+		fmt.Fprintf(&b, "redo: true\n")
 	}
 	if t.Recursivo {
 		fmt.Fprintf(&b, "recursivo: true\n")

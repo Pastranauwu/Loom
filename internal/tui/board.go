@@ -62,12 +62,8 @@ func Tablero(root string) ([]Fila, error) {
 		// el latido es lo único que sabe qué pasa DENTRO de un intento:
 		// attempts.jsonl no se escribe hasta que el intento termina
 		if l, corriendo := loop.LeerLatido(root, t.ID); corriendo {
-			f.Detalle = l.Descripcion() + " · " + reloj(l.EnFaseDesde())
+			f.Detalle, f.Atascada = detalleLatido(l)
 			f.Actividad = l.Actividad
-			if l.EnFaseDesde() >= standup.UmbralAtasco {
-				f.Atascada = true
-				f.Detalle = idioma.T("ATASCO · ") + f.Detalle + idioma.T(" sin señal")
-			}
 		} else if l, muerta := loop.Interrumpida(root, t.ID); muerta {
 			// la corrida murió encima de la tarea (SIGKILL). Se marca
 			// como atascada para que el tablero la pinte en rojo: es lo
@@ -130,12 +126,8 @@ func hijosDe(root string, nodos []recurse.NodoArbol, padre string) []Fila {
 		h := Fila{ID: n.ID, Titulo: n.Titulo, Estado: estado, Hijos: hijosDe(root, nodos, n.ID)}
 		if l, corriendo := loop.LeerLatido(root, n.ID); corriendo {
 			h.Estado = state.EnCurso
-			h.Detalle = l.Descripcion() + " · " + reloj(l.EnFaseDesde())
+			h.Detalle, h.Atascada = detalleLatido(l)
 			h.Actividad = l.Actividad
-			if l.EnFaseDesde() >= standup.UmbralAtasco {
-				h.Atascada = true
-				h.Detalle = idioma.T("ATASCO · ") + h.Detalle + idioma.T(" sin señal")
-			}
 		}
 		hijos = append(hijos, h)
 	}
@@ -179,6 +171,17 @@ func lineasPresupuesto(root string) []string {
 		}
 	}
 	return lineas
+}
+
+// detalleLatido es la línea bajo una tarea que corre. El panel es angosto:
+// el modelo va sin su proveedor y, en un atasco, el aviso y cuánto lleva
+// quieto van primero, así lo que se corta es el final del modelo.
+func detalleLatido(l loop.Latido) (string, bool) {
+	l.Modelo = l.Modelo[strings.LastIndex(l.Modelo, "/")+1:]
+	if l.Quieto() >= standup.UmbralAtasco {
+		return idioma.T("ATASCO · ") + reloj(l.Quieto()) + idioma.T(" sin señal") + " · " + l.Descripcion(), true
+	}
+	return l.Descripcion() + " · " + reloj(l.EnFaseDesde()), false
 }
 
 // filaConHijos arma la línea de una fila y, debajo, su árbol de

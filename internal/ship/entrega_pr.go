@@ -59,7 +59,9 @@ type OpcionesEntrega struct {
 	DryRun   bool
 	// Release construye las imágenes de docker compose sobre el conjunto
 	// integrado. Fuera de un release, docker no entra a la entrega.
-	Release  bool
+	Release bool
+	// Aviso va al principio del PR (entregado con --no-visual).
+	Aviso    string
 	Progreso func(Paso)
 }
 
@@ -389,7 +391,7 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 		dir := filepath.Join(o.Root, ".loom", "pr", "capturas")
 		_ = os.RemoveAll(dir)
 		var err error
-		if fotos, err = capturas.Tomar(ctx, path, o.Config.Pantallas, puertoLibre(), room.Entorno(path), dir); err != nil {
+		if fotos, _, err = capturas.Tomar(ctx, path, o.Config.Pantallas, puertoLibre(), room.Entorno(path), dir); err != nil {
 			apuntar(Paso{"capturas", true, idioma.T("sin capturas · ") + err.Error()})
 		} else {
 			apuntar(Paso{"capturas", true, fmt.Sprintf(idioma.T("%d pantallas en %s"), len(fotos), dir)})
@@ -398,6 +400,9 @@ func EntregarTodas(ctx context.Context, o OpcionesEntrega) Entrega {
 
 	// 5. un solo PR
 	cuerpo := cuerpoEntrega(ordenadas, e.Tareas) + seccionCapturas(fotos)
+	if o.Aviso != "" {
+		cuerpo = "> " + o.Aviso + "\n\n" + cuerpo
+	}
 	titulo := o.Titulo
 	if titulo == "" && len(ordenadas) > 0 {
 		titulo = ordenadas[0].Titulo

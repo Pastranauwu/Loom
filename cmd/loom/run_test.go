@@ -131,13 +131,13 @@ func TestModeloParaTarea(t *testing.T) {
 	if got := modeloParaTarea(cfg, "flag-model", task.Task{Peso: "pesada"}); got != "flag-model" {
 		t.Errorf("flag = %q, quiero flag-model", got)
 	}
-	// un constructor de peso pesada usa el modelo medio: el pesado es del arquitecto
-	if got := modeloParaTarea(cfg, "", task.Task{Peso: "pesada"}); got != "glm-5.2" {
-		t.Errorf("peso pesada = %q, quiero glm-5.2", got)
-	}
-	cfg.HeavyBuilder = "claude-sonnet"
+	// un constructor de peso pesada usa el modelo pesado, como pidió el plan
 	if got := modeloParaTarea(cfg, "", task.Task{Peso: "pesada"}); got != "claude-sonnet" {
-		t.Errorf("heavy_builder = %q, quiero claude-sonnet", got)
+		t.Errorf("peso pesada = %q, quiero claude-sonnet", got)
+	}
+	cfg.HeavyBuilder = "glm-5.2"
+	if got := modeloParaTarea(cfg, "", task.Task{Peso: "pesada"}); got != "glm-5.2" {
+		t.Errorf("heavy_builder = %q, quiero glm-5.2", got)
 	}
 	cfg.HeavyBuilder = ""
 	// sin peso, usa la estrategia; con ahorro arranca un escalón abajo
@@ -274,8 +274,8 @@ func TestResolverAgenteTarea(t *testing.T) {
 	// 5b. Con `modelos:` declarado, el peso de la tarea manda
 	cfgPesos := config.Config{Modelos: map[string]string{"liviana": "chico", "media": "mediano", "pesada": "grande"}}
 	_, modeloPesado, _, _ := resolverAgenteTarea(cfgPesos, nil, "", task.Task{ID: "T-005", Agente: "backend", Peso: "pesada"})
-	if modeloPesado != "mediano" {
-		t.Errorf("modeloPesado = %q, quiero mediano (el pesado es del arquitecto)", modeloPesado)
+	if modeloPesado != "grande" {
+		t.Errorf("modeloPesado = %q, quiero grande (la tarea pesada usa el pesado)", modeloPesado)
 	}
 	if len(skillsBack) == 0 {
 		t.Error("skillsBack no debe estar vacío")

@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/Pastranauwu/loom/internal/loop"
 	"github.com/Pastranauwu/loom/internal/state"
 )
 
@@ -360,5 +362,20 @@ func TestArmarTableroMuestraLaActividadDelAgente(t *testing.T) {
 		Detalle: "intento 1/2 · agente · m · 5s", Actividad: "$ go test ./..."}}
 	if texto := textoTablero(armarTablero(filas, "", "", nil)); !strings.Contains(texto, "› $ go test ./...") {
 		t.Fatalf("falta la actividad:\n%s", texto)
+	}
+}
+
+// En un atasco el aviso y el tiempo quieto van antes que el modelo, que
+// va sin proveedor: el panel corta por la derecha.
+func TestDetalleLatidoAtasco(t *testing.T) {
+	l := loop.Latido{Intento: 2, Limite: 3, Fase: "agente", Modelo: "prov/modelo-largo",
+		DesdeFase: time.Now().Add(-30 * time.Minute), Senal: time.Now().Add(-12 * time.Minute)}
+	d, atasco := detalleLatido(l)
+	if !atasco || !strings.HasPrefix(d, "ATASCO · 12m") || strings.Contains(d, "prov/") {
+		t.Errorf("detalle = %q, atasco = %v", d, atasco)
+	}
+	l.Senal = time.Now()
+	if _, atasco := detalleLatido(l); atasco {
+		t.Error("con actividad reciente no es atasco")
 	}
 }

@@ -47,13 +47,17 @@ func TestTomarLevantaCapturaYApaga(t *testing.T) {
 	p := Pantallas{
 		Levantar: "exec python3 -m http.server $PORT --bind 127.0.0.1", URL: "http://127.0.0.1:$PORT", Rutas: []string{"/"},
 		Semilla: `echo "$BASE_URL" > semilla.txt`,
-		Script:  `printf png > "$CAPTURAS/10-flujo.png"`,
+		// el script se cae después de una captura: esa se queda
+		Script: `printf png > "$CAPTURAS/10-flujo.png"; exit 1`,
 	}
-	fotos, err := Tomar(context.Background(), dir, p, puerto, nil, filepath.Join(dir, "fotos"))
+	fotos, corte, err := Tomar(context.Background(), dir, p, puerto, nil, filepath.Join(dir, "fotos"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// una ruta en celular y escritorio, más lo que dejó el script
+	if corte == nil {
+		t.Fatal("el script falló y corte es nil")
+	}
+	// una ruta en celular y escritorio, más lo que dejó el script antes de caer
 	if len(fotos) != 3 || filepath.Base(fotos[2]) != "10-flujo.png" {
 		t.Fatalf("fotos = %v", fotos)
 	}
@@ -100,9 +104,9 @@ func TestScriptQueFallaNoEntregaCapturasYSeReporta(t *testing.T) {
 		Levantar: "exec python3 -m http.server $PORT --bind 127.0.0.1", URL: "http://127.0.0.1:$PORT", Rutas: []string{"/"},
 		Script: `printf png > "$CAPTURAS/01-roto.png"; echo "TimeoutError: no encontré Elegir de la galería"; exit 1`,
 	}
-	fotos, err := Tomar(context.Background(), dir, p, puertoLibre(t), nil, filepath.Join(dir, "a"))
-	if err != nil || len(fotos) != 2 {
-		t.Fatalf("quiero solo las 2 de la ruta: %v %v", fotos, err)
+	fotos, corte, err := Tomar(context.Background(), dir, p, puertoLibre(t), nil, filepath.Join(dir, "a"))
+	if err != nil || len(fotos) != 3 || corte == nil || !strings.Contains(corte.Error(), "Elegir de la galería") {
+		t.Fatalf("quiero las 2 de la ruta, la del script antes del corte y el corte: %v %v %v", fotos, corte, err)
 	}
 	err = ProbarFlujos(context.Background(), dir, p, puertoLibre(t), nil, filepath.Join(dir, "b"))
 	if err == nil || !strings.Contains(err.Error(), "Elegir de la galería") {

@@ -228,6 +228,7 @@ var internos = map[string]string{
 	"%s: %s documents its stubs with a /** ... */ block; write the contract as line comments (//) right above each stub": "%s: %s documents its stubs with a /** ... */ block; write the contract as line comments (//) right above each stub",
 	"new modules without a purpose header: %s; open one file of each with a one-line comment saying what the module is for (Go package comment, Python module docstring, first // line in TypeScript/JavaScript)": "new modules without a purpose header: %s; open one file of each with a one-line comment saying what the module is for (Go package comment, Python module docstring, first // line in TypeScript/JavaScript)",
 	"network inválido: %s · usa true o false":        "invalid network: %s · use true or false",
+	"redo inválido: %s · usa true o false":           "invalid redo: %s · use true or false",
 	"recursivo inválido: %s · usa true o false":      "invalid recursivo: %s · use true or false",
 	"falta version · agrega version: %d al contrato": "missing version · add version: %d to the contract",
 	"id inválido: %q · usa el formato T-001":         "invalid id: %q · use the format T-001",
@@ -241,6 +242,6 @@ var internos = map[string]string{
 	"agente inválido: %q · usa un nombre sin espacios":                "invalid agent: %q · use a name without spaces",
 	"limite_subtareas inválido: %d · mínimo 1 en una tarea recursiva": "invalid max_subtasks: %d · minimum 1 in a recursive task",
 	"examen_visible inválido: %q · usa un archivo de prueba relativo": "invalid examen_visible: %q · use a relative test file",
-	"faltan pruebas de listo_cuando que el implementador tiene vedadas (%s) · relanza con loom run --retry %s o séllalas a mano con loom task seal %s":                        "missing tests from done_when that are forbidden to the implementer (%s) · rerun with loom run --retry %s or seal them by hand with loom task seal %s",
+	"faltan pruebas de listo_cuando que el implementador tiene vedadas (%s) · relanza con loom run --retry %s o séllalas a mano con loom task seal %s":                                   "missing tests from done_when that are forbidden to the implementer (%s) · rerun with loom run --retry %s or seal them by hand with loom task seal %s",
 	"faltan pruebas de listo_cuando fuera del alcance del implementador (%s) · agrégalas a tocar_solo en %s, relanza el examen con loom run --retry %s o séllalas con loom task seal %s": "missing tests from done_when outside the implementer's scope (%s) · add them to only_touch in %s, rerun the exam with loom run --retry %s or seal them with loom task seal %s",
 }

@@ -4,6 +4,16 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- `loom preview` (y `loom_preview` en MCP) abre la versión armada antes de entregar, para revisarla y seguir con tareas o hacer `ship`: web en segundo plano con su URL (y la semilla de las capturas), escritorio con `vista_previa:` en `config.yml`, TUI o lo demás en esta terminal o en una ventana de tmux. `--stop`, `loom stop` y `ship` la apagan; el panel de `loom ide` dice dónde está. El conductor la ofrece antes de `loom_ship`.
+- Una tarea pesada sin `heavy_builder` corre con el modelo pesado, no con el medio. `loom board` y el tablero de MCP dicen qué modelo corrió cada tarea.
+- El conductor nunca afloja una prueba, un tope o un `listo_cuando` para entregar (`manual.md`, `loom ide`).
+- Si el script de flujos se cae, se quedan las capturas que alcanzó y el revisor visual sabe dónde se cortó; antes se tiraban todas.
+- El veredicto visual guarda el commit que revisó. `ship --all` con tareas de interfaz se niega si la versión armada no tiene un veredicto conforme (falta, `sin_juicio` o es de otra versión); `--no-visual` (`no_visual` en MCP) entrega igual y lo escribe al principio del PR.
+- La aceptación textual que habla de cómo se ve (aspecto, colores, layout, «se ve como…») llega al revisor visual como criterio; antes solo la leía el planificador.
+- Revisión visual temprana: la tarea de diseño se juzga en la oleada en que se integra, antes de que las pantallas que dependen de ella se construyan encima. Es una revisión de más por versión, no una por tarea.
+- Si la revisión visual rechaza el diseño por segunda vez, la tarea de diseño se rehace de cero: sus archivos de interfaz vuelven a la base, sesión nueva y la crítica en las notas. `redo: true` en el contrato lo pide desde el primer rechazo.
+- ATASCO se mide desde la última actividad del agente, no desde que entró a la fase: un modelo que razona lento y sigue dando turnos ya no sale como atascado. En el panel de `loom ide` el aviso y el tiempo quieto van primero y el modelo sin su proveedor, y la nota «hace…» del consumo sale entera o no sale.
+
 ## v2.16.0 (15 dic 2026)
 
 - `apply --arquitecto` (y `architect: true` en `loom_apply`) salta el juez del tamaño y planea con el arquitecto: para rehacer trabajo que el humano rechazó.

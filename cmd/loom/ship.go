@@ -28,9 +28,12 @@ import (
 )
 
 // releaseFlag y tagFlag piden un release formal: solo ahí entra docker.
+// sinVisualFlag entrega aunque la versión armada no tenga un veredicto
+// visual conforme; queda escrito en el PR.
 var (
-	releaseFlag bool
-	tagFlag     string
+	releaseFlag   bool
+	tagFlag       string
+	sinVisualFlag bool
 )
 
 func newShipCmd() *cobra.Command {
@@ -82,6 +85,7 @@ requests que se pisan entre sí.`,
 	cmd.Flags().Lookup("redteam").NoOptDefVal = "warn"
 	cmd.Flags().BoolVar(&releaseFlag, "release", false, "release formal: además construye las imágenes de docker compose sobre el conjunto (va con --all)")
 	cmd.Flags().StringVar(&tagFlag, "tag", "", "release con versión: como --release y deja un tag anotado local en la punta entregada")
+	cmd.Flags().BoolVar(&sinVisualFlag, "no-visual", false, "ship --all even if this version has no approved visual review; it goes in the PR")
 	cmd.Flags().BoolVar(&local, "local", false, "deja el PR en el repo (rama y descripción) aunque haya remoto; igual que entrega: local en config.yml")
 	return cmd
 }
@@ -171,11 +175,6 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		}
 		return errors.New(idioma.T("ninguna tarea está lista sin entregar · corre loom run primero"))
 	}
-	if slices.ContainsFunc(listas, func(t task.Task) bool { return skills.TocaUI(t.TocarSolo) }) {
-		if a := avisoJuicio(root, time.Time{}); a != "" {
-			out.Line("⚠ %s", a)
-		}
-	}
 	ids := make([]string, 0, len(listas))
 	for _, t := range listas {
 		ids = append(ids, t.ID)
@@ -193,6 +192,10 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		}
 		return fmt.Errorf(idioma.T("no todas las tareas están listas · %s"), strings.Join(partes, " · "))
 	}
+	avisoPR, err := compuertaVisual(root, listas, dryRun)
+	if err != nil {
+		return err
+	}
 
 	opciones := ship.OpcionesEntrega{
 		Root:     root,
@@ -204,6 +207,7 @@ func runShipTodas(dryRun bool, titulo string, integrar, revisar, local bool) err
 		Titulo:   titulo,
 		DryRun:   dryRun,
 		Release:  releaseFlag,
+		Aviso:    avisoPR,
 		Spec:     hashDelSpec(root),
 		Progreso: progresoEntrega,
 	}
@@ -556,4 +560,26 @@ func pruebasDeLosCuartos(root string, cfg *config.Config, ids []string) {
 			return
 		}
 	}
+}
+
+// compuertaVisual frena la entrega con interfaz si la versión armada no
+// tiene un veredicto visual conforme: sin_juicio o de otra versión dejaba
+// pasar pantallas que nadie vio. --no-visual la salta y devuelve la línea
+// que va al PR; en dry-run solo avisa.
+func compuertaVisual(root string, listas []task.Task, dryRun bool) (string, error) {
+	if !slices.ContainsFunc(listas, func(t task.Task) bool { return skills.TocaUI(t.TocarSolo) }) {
+		return "", nil
+	}
+	a := avisoJuicio(root, time.Time{}, versionArmada(root))
+	if a == "" {
+		return "", nil
+	}
+	if !sinVisualFlag && !dryRun {
+		return "", fmt.Errorf(idioma.T("entrega frenada · %s · mira las pantallas (loom preview) y entrega con --no-visual, que queda escrito en el PR"), a)
+	}
+	out.Line("⚠ %s", a)
+	if dryRun {
+		return "", nil
+	}
+	return "Shipped with --no-visual: " + a, nil
 }
