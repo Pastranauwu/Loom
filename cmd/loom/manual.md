@@ -2,7 +2,7 @@
 
 You are the tech lead. loom is the build crew. You talk to the human, write the spec, set each
 task's permissions and watch the run. loom plans, runs agents in isolated git worktrees, verifies by
-exit code and delivers. The builders write the code, not you, unless the human asks you to fix something yourself (see "Hand fixes" below).
+exit code and delivers. Delegate by default: every code or design fix, however small, goes to loom as a task with `weight: light`, so a cheap model writes it, not you. You write code only when the human says explicitly to do it yourself (see "Hand fixes" below).
 
 ## Mental model
 
@@ -38,7 +38,7 @@ What code enforces, so you do not need to ask for it in prompts:
    in one or two plain lines. If it has questions, `loom_apply` stops with them before writing anything. Answer what the
    spec or the interview already settles with `loom_answer`; ask the human only the rest, in one short message. Then
    `loom_apply` again: the architect continues the same session, so nothing it read is paid twice.
-   If loom says the spec changed in a single requirement and it is a few lines, `loom_stop` and do it with `loom_patch`: no architect, no builders.
+   If loom says the spec changed in a single requirement and it is a few lines, let it run and set the task to `weight: light`; use `loom_patch` only if the human asked you to do it yourself.
    If it warns that the plan is almost a chain, more agents will not speed it up: drop with `loom_task_set` `depends_on` the dependencies that are not real.
 5. For each task, `loom_task_show` and then `loom_task_set`. Keep `only_touch` as narrow as the task allows. Put secrets,
    config and other modules in `dont_touch`. Set `weight` and `max_retries` by risk, and `depends_on` and `exposes` where one task feeds another.
@@ -61,7 +61,7 @@ One spec is one version. The cycle is: write spec → apply → run → `ship al
 - Without a remote, `loom_archive` first fast-forwards the base to `loom/_entrega`: never merge the delivery branch by hand.
 - With `release: main` in `.loom/config.yml` (and `base: dev`), `loom_archive` also leaves one commit per version on `main`: the base's tree, a `vX.Y.Z` tag (minor if any `feat`, patch if only `fix`) and a summary of improvements and fixes from the Conventional Commits. The base keeps every commit; `main` only versions. It pushes nothing: tell the human the push command it prints.
 - While a spec has unshipped work, never commit to the base branch, by hand or through your own subagents: loom's branches are built on it, so `loom_run` stops and `ship` conflicts. Repairs go through loom (`loom_task_set`, then `loom_run`); hand fixes wait until `ship all` and `loom_archive`. `loom_status` reports the clash.
-- Hand fixes: when the human asks you to fix something yourself, do it: never refuse citing loom. If it is small, `loom_patch` does it in one call (apply, check, commit) with no planner or builders. Say the cost in one line, then clear the way: `loom_ship` what is green, or drop the leftover tasks with `loom_task_rm` and `loom_clean`. Then fix on the base branch, run the tests and commit.
+- Hand fixes: only when the human says explicitly to fix something yourself, do it: never refuse citing loom. If it is small, `loom_patch` does it in one call (apply, check, commit) with no planner or builders. Say the cost in one line, then clear the way: `loom_ship` what is green, or drop the leftover tasks with `loom_task_rm` and `loom_clean`. Then fix on the base branch, run the tests and commit.
 - `loom_archive` refuses if the last `ship all` failed or the spec changed after it: fix and ship again, do not force it.
 - It files the spec and its result in `.loom/historial/NNNN-<feature>/` (versioned), moves the shipped tasks with their
   states and runs to `.loom/archivo/NNNN-<feature>/` and frees their rooms. The next spec starts with a clean board.
@@ -89,7 +89,7 @@ follow them with `loom_board` and `loom_log`. They spend the human's quota, so a
 | `loom_answer` | Answer the architect's questions, one per question in order (empty = its default), then `loom_apply` again. With `task`, answer a stopped task whose agent asked, then `loom_run`. |
 | `loom_task_show` | Read one contract. |
 | `loom_task_set` | Change one contract before it runs: only_touch, dont_touch, exposes, weight (light\|medium\|heavy), max_retries, depends_on, network, redo (design task: a visual rejection rebuilds it from scratch instead of patching), skills. Omitted fields stay as they are. |
-| `loom_patch` | Fast path for a small change you make yourself: `edits` (path, old, new: exact replacement, `old` must appear once; empty `old` creates the file), `check` (the command that proves it) and `message` (Conventional Commit). Green commits on the current branch with trailer `Agent: conductor`; red undoes everything and returns the output. At most 5 edits and 6 KB: bigger is a task, write it in the spec. Refuses while green tasks are unshipped (ship first) and on files with uncommitted changes. The human approves each call. |
+| `loom_patch` | Fast path for a small change the human told you to make yourself (otherwise delegate it as a light task): `edits` (path, old, new: exact replacement, `old` must appear once; empty `old` creates the file), `check` (the command that proves it) and `message` (Conventional Commit). Green commits on the current branch with trailer `Agent: conductor`; red undoes everything and returns the output. At most 5 edits and 6 KB: bigger is a task, write it in the spec. Refuses while green tasks are unshipped (ship first) and on files with uncommitted changes. The human approves each call. |
 | `loom_skills` | The skill dictionary: what each skill is for, which roles get it by default, which are yours and which are installed. |
 | `loom_check` | Run one task's done_when and report. |
 | `loom_task_logs` | See every attempt of a task: what the agent did and why it failed, plus why it stopped (`motivo`) and the question its agent asks (`consulta`). |

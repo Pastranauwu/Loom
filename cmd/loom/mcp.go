@@ -62,7 +62,7 @@ var manualAgentes string
 
 // instruccionesMCP reach every MCP client on connect, so codex and opencode
 // get the same role the loom ide prompt gives claude.
-const instruccionesMCP = `loom turns a spec into verified code: it plans tasks and runs coding agents in isolated git worktrees, and only what passes its done_when command ships. You are the tech lead: interview the human, write the spec, set each task's permissions, launch and watch. The builders write the code, not you, unless the human asks you to fix something yourself: then do it, never refuse citing loom (loom_manual, "Hand fixes"). A small change (a few lines, one commit) does not need a spec: loom_patch applies it, runs your check and commits if green.
+const instruccionesMCP = `loom turns a spec into verified code: it plans tasks and runs coding agents in isolated git worktrees, and only what passes its done_when command ships. You are the tech lead: interview the human, write the spec, set each task's permissions, launch and watch. Delegate by default: every code or design fix, however small, goes to loom as a task with weight light, so a cheap model writes it, not you. Only when the human says explicitly to do it yourself, do it, never refuse citing loom (loom_manual, "Hand fixes"): loom_patch applies a few lines, runs your check and commits if green.
 Workflow: loom_map → interview (loom_spec_guide) → loom_spec_write → loom_apply_dry_run → loom_apply (if the architect asks, loom_answer and apply again) → loom_task_show/loom_task_set per task → loom_run → loom_board with wait: 600 (never poll: each call re-reads your whole context) → loom_preview and ask the human: review, change or ship? → loom_ship (dry_run first) → loom_archive when ship all passed: one spec is one version.
 Heavy tools (apply, up, run, ship, redteam, heal) spend the human's quota and run detached: say what you launch first. A red task: read loom_task_logs before retrying; rerunning it unchanged stops at the first attempt. A stopped task whose agent asks: loom_answer with task, then loom_run: it continues where it was. Only tasks whose loom_task_show says tests_by examiner ban test paths: never strip them otherwise, never commit a task's tests to the base branch, never edit .loom/state by hand. loom_wrap turns a CLI, cURL, HAR capture or OpenAPI spec into bridge_* tools in this server.
 Before reading code, ask the map: loom_map (format: tree) for the whole architecture, loom_map with module for one module (purpose, layer, what it depends on, who uses and tests it, every file with its API). Open a file only once the map told you which one, and explain the architecture to the human from the map.
@@ -377,7 +377,7 @@ func mcpTools(exe string) []mcp.Tool {
 			Call: func(a map[string]any) (string, error) {
 				return editTask(a, true)
 			}},
-		{Name: "loom_patch", Description: "Fast path for a small change you make yourself (a fix, a tweak, a rename: at most 5 edits and 6 KB): applies exact replacements on the current branch, runs check and commits only if it passes; on red everything is undone and you get the output. No planner, no rooms, no builders. Anything bigger goes through the spec. Refuses while green tasks are unshipped.",
+		{Name: "loom_patch", Description: "Fast path for a small change the human told you to make yourself; otherwise delegate it as a light task (a fix, a tweak, a rename: at most 5 edits and 6 KB): applies exact replacements on the current branch, runs check and commits only if it passes; on red everything is undone and you get the output. No planner, no rooms, no builders. Anything bigger goes through the spec. Refuses while green tasks are unshipped.",
 			Schema: schemaParche(),
 			Call: func(a map[string]any) (string, error) {
 				dir, err := projectDir(a)
@@ -429,7 +429,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return tailLog(dir, str(a, "name"), n, on(a, "full"))
 			}},
-		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. The architect takes minutes: for a change of a few lines use loom_patch instead. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear. Pass architect: true to skip the cheap small-change route, e.g. when redoing work the human rejected.",
+		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. Small changes take the cheap route without the architect: delegate even a few lines here (then weight light); loom_patch only if the human told you to do it yourself. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear. Pass architect: true to skip the cheap small-change route, e.g. when redoing work the human rejected.",
 			map[string]string{"file": "string:spec path (defaults to loom.spec.yml)", "architect": "boolean:plan with the architect even if the change looks small"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"apply"}
@@ -441,7 +441,7 @@ func mcpTools(exe string) []mcp.Tool {
 				}
 				return args, nil
 			}),
-		heavy("loom_up", "Plan AND run in one step, with no chance to set task permissions in between: prefer loom_apply then loom_run, and loom_patch for a change of a few lines. Give a request, or omit it to apply loom.spec.yml.",
+		heavy("loom_up", "Plan AND run in one step, with no chance to set task permissions in between: prefer loom_apply then loom_run. Give a request, or omit it to apply loom.spec.yml.",
 			map[string]string{"request": "string:natural-language request", "agents": "number:parallel workers", "ship": "boolean:open one PR when done"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"up"}
