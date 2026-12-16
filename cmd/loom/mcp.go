@@ -430,11 +430,14 @@ func mcpTools(exe string) []mcp.Tool {
 				return tailLog(dir, str(a, "name"), n, on(a, "full"))
 			}},
 		heavy("loom_apply", "Plan the spec into task contracts WITHOUT running them. Small changes take the cheap route without the architect: delegate even a few lines here (then weight light); loom_patch only if the human told you to do it yourself. Do this first so you can set each task's permissions with loom_task_set, then start them with loom_run. Then call loom_board with wait to block until the tasks appear. Pass architect: true to skip the cheap small-change route, e.g. when redoing work the human rejected.",
-			map[string]string{"file": "string:spec path (defaults to loom.spec.yml)", "architect": "boolean:plan with the architect even if the change looks small"},
+			map[string]string{"file": "string:spec path (defaults to loom.spec.yml)", "architect": "boolean:plan with the architect even if the change looks small", "stack": "boolean:apply even with green tasks of the previous version unshipped (they ship together with the new ones); prefer ship all + loom_archive first"},
 			func(a map[string]any) ([]string, error) {
 				args := []string{"apply"}
 				if on(a, "architect") {
 					args = append(args, "--arquitecto")
+				}
+				if on(a, "stack") {
+					args = append(args, "--stack")
 				}
 				if f := str(a, "file"); f != "" {
 					args = append(args, "-f", f)

@@ -53,6 +53,7 @@ Con --run (o -r), lanza inmediatamente la ejecución en paralelo (loom run).`,
 	cmd.Flags().StringVarP(&file, "file", "f", "", "ruta al archivo de especificación (.yml)")
 	cmd.Flags().BoolVarP(&runImmediately, "run", "r", false, "ejecuta las tareas inmediatamente tras aplicarlas")
 	cmd.Flags().BoolVar(&forzarArquitecto, "arquitecto", false, "planea con el arquitecto aunque el cambio parezca chico")
+	cmd.Flags().BoolVar(&apilar, "stack", false, "aplica aunque queden verdes sin entregar de la versión anterior: se entregan junto con lo nuevo")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "valida la especificación sin escribir archivos en disco")
 
 	return cmd
@@ -105,7 +106,9 @@ func runApply(root, filePath string, runImmediately, dryRun bool) (spec.Spec, er
 		s.Delta = d
 	}
 	if ok {
-		avisarVerdesSinEntregar(root)
+		if err := verdesSinEntregarPrevias(root, dryRun); err != nil {
+			return spec.Spec{}, err
+		}
 	}
 	viejo, _ := spec.LoadFeatureState(root)
 	s, err = aplicarSpec(root, s, filepath.Base(filePath), runImmediately, dryRun)
@@ -120,13 +123,18 @@ func runApply(root, filePath string, runImmediately, dryRun bool) (spec.Spec, er
 	return s, err
 }
 
-// avisarVerdesSinEntregar dice qué trabajo verde de la versión anterior
-// sigue sin entregar cuando el spec cambia sin `loom archive`: run lo suma
-// a la integración y ship --all lo entrega junto con lo nuevo.
-func avisarVerdesSinEntregar(root string) {
+// apilar lo pone `apply --stack`: el humano quiere la versión nueva encima
+// de los verdes sin entregar de la anterior.
+var apilar bool
+
+// verdesSinEntregarPrevias frena cuando el spec cambia sin `loom archive` y
+// queda trabajo verde de la versión anterior sin entregar: apilar encima
+// mezclaba versiones y lo pagado se perdía en conflictos. Con --stack o
+// --dry-run solo avisa; run lo suma a la integración y ship --all lo entrega.
+func verdesSinEntregarPrevias(root string, dryRun bool) error {
 	tareas, err := task.List(config.TasksDir(root))
 	if err != nil {
-		return
+		return nil
 	}
 	ctx := context.Background()
 	var ids []string
@@ -135,9 +143,14 @@ func avisarVerdesSinEntregar(root string) {
 			ids = append(ids, t.ID)
 		}
 	}
-	if len(ids) > 0 {
+	switch {
+	case len(ids) == 0:
+	case apilar || dryRun:
 		out.Line(idioma.T("· verdes sin entregar de la versión anterior: %s · run las suma a la integración y ship --all las entrega con lo nuevo (o cierra antes la versión con ship --all y archive)"), strings.Join(ids, ", "))
+	default:
+		return fmt.Errorf(idioma.T("verdes sin entregar de la versión anterior: %s · ciérrala con ship --all y archive, o apply --stack para entregarlas junto con lo nuevo"), strings.Join(ids, ", "))
 	}
+	return nil
 }
 
 // runApplyTodos aplica el spec de -f o, sin él, todos los specs vivos

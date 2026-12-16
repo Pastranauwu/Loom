@@ -83,7 +83,7 @@ follow them with `loom_board` and `loom_log`. They spend the human's quota, so a
 | `loom_spec_guide` | Get the spec format and the interview method. |
 | `loom_spec_write` | Write the spec you drafted. `force` overwrites. |
 | `loom_apply_dry_run` | Validate a spec without planning and show the plan route (small change or architect). It does not show tasks. |
-| `loom_apply`* | Turn the spec into contracts without running them. |
+| `loom_apply`* | Turn the spec into contracts without running them. Stops while green tasks of the previous version are unshipped: `ship all` and `loom_archive` first, or `stack: true` to ship them together with the new ones. |
 | `loom_board` | See the task board. The first call lists everything; later calls return only changes. `full` lists everything again. `wait` (seconds, max 600) sleeps until an UPDATE (a task finished), an ALERT (a task stopped and needs you), or the run ended; attempts and phases do not wake you. |
 | `loom_ps` | List active tasks with agent and branch. |
 | `loom_answer` | Answer the architect's questions, one per question in order (empty = its default), then `loom_apply` again. With `task`, answer a stopped task whose agent asked, then `loom_run`. |

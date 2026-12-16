@@ -3,12 +3,15 @@ package main
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Pastranauwu/loom/internal/config"
+	"github.com/Pastranauwu/loom/internal/room"
 	"github.com/Pastranauwu/loom/internal/spec"
+	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 	"github.com/Pastranauwu/loom/internal/ui"
 )
@@ -166,5 +169,35 @@ func TestDeltaDeclaradoSoloLoQueCambio(t *testing.T) {
 	}
 	if deltaDeclarado(spec.Delta{}) != "" {
 		t.Error("sin cambios no dice nada")
+	}
+}
+
+// un spec nuevo sobre verdes sin entregar frena; --stack sigue
+func TestApplyFrenaConVerdesSinEntregar(t *testing.T) {
+	root := repoTemporal(t)
+	out = ui.New(io.Discard, false)
+	if err := runInit(root, "", "", "", nil, true); err != nil {
+		t.Fatal(err)
+	}
+	specFile := filepath.Join(root, "loom.spec.yml")
+	os.WriteFile(specFile, []byte(specPrueba), 0o644)
+	if _, err := runApply(root, "", false, false); err != nil {
+		t.Fatal(err)
+	}
+	state.Save(root, state.State{ID: "T-001", Estado: state.Lista})
+	if o, err := exec.Command("git", "-C", root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "base").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, o)
+	}
+	if o, err := exec.Command("git", "-C", root, "branch", room.Branch("T-001")).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, o)
+	}
+	os.WriteFile(specFile, []byte(strings.Replace(specPrueba, "generador csv", "generador csv v2", 1)), 0o644)
+	if _, err := runApply(root, "", false, false); err == nil || !strings.Contains(err.Error(), "T-001") {
+		t.Fatalf("quiero freno con T-001, err=%v", err)
+	}
+	apilar = true
+	defer func() { apilar = false }()
+	if _, err := runApply(root, "", false, false); err != nil {
+		t.Fatal(err)
 	}
 }
