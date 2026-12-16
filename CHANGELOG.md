@@ -4,6 +4,8 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+## v2.16.0 (15 dic 2026)
+
 - `apply --arquitecto` (y `architect: true` en `loom_apply`) salta el juez del tamaño y planea con el arquitecto: para rehacer trabajo que el humano rechazó.
 - El panel de `loom ide` dice cuánto lleva la etapa actual («lleva 1m20s»): una instalación de pnpm o pip pasa minutos sin escribir y parecía colgada.
 - El avance del panel de `loom ide` ya no lleva el tiempo desde el inicio («0s · …») ni las etapas de menos de un segundo, parte en filas las líneas largas (comandos, errores) en vez de cortarlas, y dice cuándo se toman las capturas de la interfaz actual y cuándo corre el script de flujos, que puede tardar minutos.
