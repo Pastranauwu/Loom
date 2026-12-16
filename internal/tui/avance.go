@@ -25,12 +25,13 @@ func AnotarAvance(root, titulo string) (anotar func(string), cerrar func()) {
 		return func(string) {}, func() {}
 	}
 	var mu sync.Mutex
-	inicio := time.Now()
 	return func(s string) {
 			mu.Lock()
 			defer mu.Unlock()
 			if f, err := os.OpenFile(ruta, os.O_APPEND|os.O_WRONLY, 0); err == nil {
-				fmt.Fprintf(f, "%s · %s\n", Duracion(time.Since(inicio)), strings.ReplaceAll(s, "\n", " "))
+				// sin el tiempo desde el inicio: "0s · …" parecía colgado y el
+				// panel ya dice cuánto lleva la última línea
+				fmt.Fprintln(f, strings.ReplaceAll(s, "\n", " "))
 				f.Close()
 			}
 		}, func() {

@@ -159,11 +159,14 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	anotar, cerrar := tui.AnotarAvance(root, "arquitecto · prepara "+id)
 	defer cerrar()
 	room.Aviso = func(m string) { anotar(m); out.Line("· %s …", m) }
-	defer func() { room.Aviso = nil }()
+	capturas.Aviso = room.Aviso
+	defer func() { room.Aviso, capturas.Aviso = nil, nil }()
 	// etapa anota en runs/_etapas/<id>.jsonl cuánto tardó cada paso del arquitecto
 	etapa := func(nombre string, desde time.Time) {
 		state.Etapa(root, id, "arquitecto."+nombre, desde)
-		anotar(nombre + " · " + tui.Duracion(time.Since(desde)))
+		if d := time.Since(desde); d >= time.Second {
+			anotar(nombre + " · " + tui.Duracion(d))
+		}
 	}
 	desde := time.Now()
 	soltarSinRastro(ctx, root, id)
@@ -185,8 +188,11 @@ func planearEsqueleto(root string, s *spec.Spec, pedido string, cambios int) err
 	// cómo se ve hoy, si ya se sabe levantar: el arquitecto planea un
 	// cambio visual contra la pantalla, no contra el código
 	desde = time.Now()
-	antes, sinSesion := capturas.SinRepetir(capturasDeBase(root, r.Path, r.Commit, cfg.Pantallas, func(dir string) []string {
-		return tomarCapturas(ctx, r.Path, cfg.Pantallas, r.Puerto, dir)
+	if !cfg.Pantallas.Vacia() {
+		anotar(idioma.T("capturas de la interfaz actual"))
+	}
+	antes, sinSesion := capturas.SinRepetir(capturasDeBase(root, r.Path, r.Commit, cfg.Pantallas, func(dir string, p capturas.Pantallas) []string {
+		return tomarCapturas(ctx, r.Path, p, r.Puerto, dir)
 	}))
 	etapa("capturas", desde)
 	pd := esqueleto.Pedido{Texto: pedido, Previo: previo, PrimerID: ids[1], Zonas: zonas, SinDocker: sinDocker, Modular: slices.Contains(cfg.DNA, dnaarq.ModularMonolith), RaizModulos: cfg.RaizDeModulos(), Capturas: antes, SinSesion: sinSesion}
@@ -723,21 +729,20 @@ func tomarCapturas(ctx context.Context, dir string, p capturas.Pantallas, puerto
 
 // capturasDeBase devuelve las capturas de la interfaz en el commit de partida
 // y las reusa mientras no cambien ni el código ni cómo se levanta: cada toma
-// arranca la app entera. El directorio es uno solo y fijo porque sus rutas van
-// en el prompt con que se busca la respuesta ya pagada.
+// arranca la app entera. También sirven las de la última revisión visual
+// (`guardarComoBase`) si su árbol es el de la base. El directorio es uno solo
+// y fijo porque sus rutas van en el prompt con que se busca la respuesta ya
+// pagada. Las tomadas aquí no corren el script de flujos: tardaba minutos en
+// cada plan y las rutas ya dicen cómo se ve hoy.
 // ponytail: los datos y el entorno fuera del árbol no cuentan en la clave;
 // borrar .loom/runs/_base obliga a repetirlas.
-func capturasDeBase(root, cuarto, commit string, p capturas.Pantallas, tomar func(dir string) []string) []string {
+func capturasDeBase(root, cuarto, commit string, p capturas.Pantallas, tomar func(dir string, p capturas.Pantallas) []string) []string {
 	if p.Vacia() {
 		return nil
 	}
 	dir := filepath.Join(loop.RunsDir(root), "_base")
 	indice := filepath.Join(dir, "clave")
-	clave := ""
-	if arbol, err := gitEn(cuarto, "rev-parse", commit+"^{tree}"); err == nil && commit != "" {
-		cfg, _ := json.Marshal(p)
-		clave = fmt.Sprintf("%x", sha256.Sum256([]byte(arbol+string(cfg))))
-	}
+	clave := claveCapturas(cuarto, commit, p)
 	if b, err := os.ReadFile(indice); err == nil && clave != "" {
 		l := strings.Split(string(b), "\n")
 		falta := slices.ContainsFunc(l[1:], func(f string) bool { _, err := os.Stat(f); return err != nil })
@@ -747,16 +752,64 @@ func capturasDeBase(root, cuarto, commit string, p capturas.Pantallas, tomar fun
 		}
 	}
 	_ = os.RemoveAll(dir)
+	sinScript := p
+	sinScript.Script = ""
+	fotos := tomar(dir, sinScript)
 	// un cuarto retomado ya trae cambios del arquitecto: sus fotos no son las
 	// de la base y no se guardan como si lo fueran
-	cabeza, errCabeza := gitEn(cuarto, "rev-parse", "HEAD")
-	sucio, errSucio := gitEn(cuarto, "status", "--porcelain")
-	limpio := errCabeza == nil && errSucio == nil && strings.TrimSpace(cabeza) == commit && strings.TrimSpace(sucio) == ""
-	fotos := tomar(dir)
-	if clave != "" && limpio && len(fotos) > 0 {
+	if clave != "" && limpioEn(cuarto, commit) && len(fotos) > 0 {
 		_ = os.WriteFile(indice, []byte(clave+"\n"+strings.Join(fotos, "\n")), 0o644)
 	}
 	return fotos
+}
+
+// claveCapturas identifica qué se fotografió: el árbol del commit y cómo se
+// levanta la app. Vacía si git no responde.
+func claveCapturas(dir, commit string, p capturas.Pantallas) string {
+	arbol, err := gitEn(dir, "rev-parse", commit+"^{tree}")
+	if err != nil || commit == "" {
+		return ""
+	}
+	cfg, _ := json.Marshal(p)
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.TrimSpace(arbol)+string(cfg))))
+}
+
+// limpioEn dice si dir está en commit y sin cambios sin guardar.
+func limpioEn(dir, commit string) bool {
+	cabeza, errCabeza := gitEn(dir, "rev-parse", "HEAD")
+	sucio, errSucio := gitEn(dir, "status", "--porcelain")
+	return errCabeza == nil && errSucio == nil && strings.TrimSpace(cabeza) == commit && strings.TrimSpace(sucio) == ""
+}
+
+// guardarComoBase copia a runs/_base las capturas de la revisión visual de
+// la app integrada: cuando esa versión se entrega su árbol es el de la base,
+// y el siguiente plan las reusa en vez de levantar la app otra vez. Copia, no
+// rutas: la revisión siguiente borra sus carpetas. Solo con dir limpio.
+func guardarComoBase(root, dir string, p capturas.Pantallas, desde string) {
+	cabeza, err := gitEn(dir, "rev-parse", "HEAD")
+	cabeza = strings.TrimSpace(cabeza)
+	if err != nil || p.Vacia() || !limpioEn(dir, cabeza) {
+		return
+	}
+	clave := claveCapturas(dir, cabeza, p)
+	fotos, _ := filepath.Glob(filepath.Join(desde, "*.png"))
+	flujos, _ := filepath.Glob(filepath.Join(desde, "flujos", "*.png"))
+	if clave == "" || len(fotos)+len(flujos) == 0 {
+		return
+	}
+	base := filepath.Join(loop.RunsDir(root), "_base")
+	_ = os.RemoveAll(base)
+	var copias []string
+	for _, f := range append(fotos, flujos...) {
+		rel, _ := filepath.Rel(desde, f)
+		destino := filepath.Join(base, rel)
+		b, err := os.ReadFile(f)
+		if err != nil || os.MkdirAll(filepath.Dir(destino), 0o755) != nil || os.WriteFile(destino, b, 0o644) != nil {
+			return
+		}
+		copias = append(copias, destino)
+	}
+	_ = os.WriteFile(filepath.Join(base, "clave"), []byte(clave+"\n"+strings.Join(copias, "\n")), 0o644)
 }
 
 // dependenciasDelPlan traduce las dependencias del plan a los ids que van a

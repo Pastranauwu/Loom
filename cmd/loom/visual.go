@@ -432,6 +432,9 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 	var tk loop.Tokens
 	v, texto, tk = rv.revisar(ctx, dir, puerto, capturas, pide)
 	gastar(rv.ex, tk)
+	if conIntegra {
+		guardarComoBase(root, dir, cfg.Pantallas, capturas)
+	}
 	if v != visualConCambios {
 		cerrarVisual(v, idioma.T("✓ revisión visual conforme"))
 		return nil
@@ -461,6 +464,7 @@ func visualFinal(ctx context.Context, root string, cfg config.Config, ex executo
 	capturas = filepath.Join(salida, "final-2")
 	v, texto, tk = rv.revisar(ctx, dir, puerto, capturas, pide)
 	gastar(rv.ex, tk)
+	guardarComoBase(root, dir, cfg.Pantallas, capturas)
 	if v != visualConCambios {
 		cerrarVisual(v, fmt.Sprintf(idioma.T("✓ revisión visual conforme tras corregir %s"), diseno.ID))
 		return &r

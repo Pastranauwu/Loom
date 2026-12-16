@@ -351,17 +351,22 @@ func (m panelModel) listaTareas(alto int) ([]string, int) {
 		lineas[len(lineas)-1] += " · " + idioma.T("lleva") + " " + Duracion(time.Since(fi.ModTime()))
 	}
 	for i, l := range lineas {
+		estilo := estiloApagado
 		switch {
 		case i == 0:
 			avance = append(avance, lipgloss.NewStyle().Foreground(espera).Bold(true).Render(cortarCeldas(l, w)))
+			continue
 		case strings.Contains(l, "error ·"):
-			r := []rune("  " + l)
-			avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(string(r[:min(len(r), w)])))
-			if len(r) > w {
-				avance = append(avance, lipgloss.NewStyle().Foreground(alerta).Render(cortarCeldas("  "+string(r[w:]), w)))
-			}
-		default:
-			avance = append(avance, estiloApagado.Render(cortarCeldas("  "+l, w)))
+			estilo = lipgloss.NewStyle().Foreground(alerta)
+		}
+		// partida en filas y no cortada: el comando o el error largo es
+		// justo lo que hay que leer
+		ps := strings.Split(lipgloss.NewStyle().Width(w-2).Render(l), "\n")
+		if len(ps) > 4 {
+			ps = append(ps[:3], cortarCeldas(strings.Join(ps[3:], " "), w-2))
+		}
+		for _, p := range ps {
+			avance = append(avance, estilo.Render("  "+strings.TrimRight(p, " ")))
 		}
 	}
 	if len(avance) > 0 {

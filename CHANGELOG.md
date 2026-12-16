@@ -6,6 +6,8 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 - `apply --arquitecto` (y `architect: true` en `loom_apply`) salta el juez del tamaño y planea con el arquitecto: para rehacer trabajo que el humano rechazó.
 - El panel de `loom ide` dice cuánto lleva la etapa actual («lleva 1m20s»): una instalación de pnpm o pip pasa minutos sin escribir y parecía colgada.
+- El avance del panel de `loom ide` ya no lleva el tiempo desde el inicio («0s · …») ni las etapas de menos de un segundo, parte en filas las líneas largas (comandos, errores) en vez de cortarlas, y dice cuándo se toman las capturas de la interfaz actual y cuándo corre el script de flujos, que puede tardar minutos.
+- Las capturas de la interfaz antes de planear ya no corren el script de flujos (minutos por plan): solo las rutas. La revisión visual final deja sus capturas como las de la base, y si lo entregado no cambió por fuera el siguiente plan las reusa sin levantar la app.
 - El panel de `loom ide` muestra todo el `apply`: el juez del tamaño, la preparación del arquitecto (cuarto, dependencias, capturas, suite de la base) y lo que pasa entre correcciones. Antes quedaba en «sin tareas» hasta que el modelo arrancaba. `tui.AnotarAvance` se anida: al cerrar, devuelve la etapa de fuera.
 - **`ARCHITECTURE.md` se edita en su lugar y tiene tope (`problemasDocumento`):** el arquitecto ya no puede agregar una sección por versión o registro de cambios, ni dejarlo pasar de 16 KB (o de su tamaño previo si ya era más grande). Cada agente lo relee por trozos; uno que acumulaba versiones llegó a 65 KB.
 - `apply --dry-run` dice a qué vía iría el plan y por qué, sin gastar tokens (`viaPlan`): arquitecto, o que el juez del tamaño decide al aplicar.

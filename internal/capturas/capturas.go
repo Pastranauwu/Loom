@@ -363,6 +363,9 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 		if err != nil {
 			return fotos, nil, err
 		}
+		if Aviso != nil {
+			Aviso(idioma.T("script de flujos") + " · " + p.Script)
+		}
 		err = auxiliar(ctx, dir, p.Script, append(envApp, "CAPTURAS="+flujos), salida, 5*time.Minute)
 		salida.Close()
 		if err != nil {
@@ -376,6 +379,10 @@ func tomar(ctx context.Context, dir string, p Pantallas, puerto int, env []strin
 	}
 	return fotos, errScript, nil
 }
+
+// Aviso recibe una línea antes del script de flujos: puede tardar minutos
+// sin que nada más se vea en el panel de loom ide.
+var Aviso func(string)
 
 // auxiliar corre la semilla o el script de flujos con la app levantada.
 func auxiliar(ctx context.Context, dir, cmd string, env []string, log *os.File, tope time.Duration) error {
