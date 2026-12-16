@@ -4,6 +4,11 @@ Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `
 
 ## Sin publicar
 
+- `loom ide`: F5 abre un chat nuevo con un resumen breve (qué se hace, qué ya funciona, qué falta), también al cambiar de CLI; el panel avisa cuando el contexto se llena. El tech lead responde en el idioma del humano.
+- El tech lead delega por defecto cada arreglo como tarea ligera, en vez de editar él mismo.
+- `apply` se detiene si quedan verdes de la versión anterior sin entregar; `--stack` sigue encima de ellos.
+- `Obsoleto:` en las notas, con la ruta de una prueba vieja, la libera: el agente puede cambiarla o borrarla en vez de quedar detenido.
+- Si la reparación no arregla la integración, la segunda vez la tarea se rehace desde cero: sus archivos vuelven al commit de arranque y la falla queda en las notas. `up` repara y entrega en bucle hasta ese tope.
 - `ship --all` corre las pruebas ocultas una vez sobre lo integrado, no en la rama de cada tarea: antes frenaba por código que otra tarea ya había reemplazado.
 - `loom reparar` (y la reparación sola de `up`) reabre la tarea más reciente dueña del código, no una anterior que otra ya reemplazó.
 - `loom preview` (y `loom_preview` en MCP) abre la versión armada antes de entregar, para revisarla y seguir con tareas o hacer `ship`: web en segundo plano con su URL (y la semilla de las capturas), escritorio con `vista_previa:` en `config.yml`, TUI o lo demás en esta terminal o en una ventana de tmux. `--stop`, `loom stop` y `ship` la apagan; el panel de `loom ide` dice dónde está. El conductor la ofrece antes de `loom_ship`.
