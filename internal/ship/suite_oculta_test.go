@@ -144,3 +144,44 @@ func TestMismosFallosQueLaBaseCacheaPorCommitBase(t *testing.T) {
 		t.Errorf("la suite en base corrió %d veces para el mismo commit, quiero 1", n)
 	}
 }
+
+// En la entrega conjunta las suites ocultas corren juntas sobre lo
+// integrado: verde quema, rojo no quema y no filtra el examen al Fallo, y
+// un rojo que la base ya traía no cuenta.
+func TestSuitesOcultasSobreLoIntegrado(t *testing.T) {
+	root := repoConCommit(t)
+	a, b := taskTitulo("a"), taskTitulo("b")
+	b.ID = "T-002"
+	for _, tk := range []task.Task{a, b} {
+		if err := sealed.Write(root, tk.ID, sealed.SuiteOculta{Content: "x\n", Archivo: tk.ID + "_oculta.txt"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nada := func(Paso) {}
+	o := OpcionesEntrega{Root: root, Tareas: []task.Task{a, b}, Timeout: time.Minute}
+	ids := []string{a.ID, b.ID}
+
+	o.Config.Pruebas = "sh -c 'echo \"--- FAIL: TestPrevio (0.00s)\"; exit 1'"
+	var e Entrega
+	if suitesOcultasIntegradas(context.Background(), o, &e, root, ids, nil, nada) {
+		t.Fatal("un examen rojo aprobó")
+	}
+	if !sealed.Exists(root, a.ID) || e.Fallo == nil || len(e.Fallo.Pruebas) > 0 || len(e.Fallo.Nombres) > 0 {
+		t.Fatalf("rojo: debe quedar sellada y sin nombres en el Fallo · %+v", e.Fallo)
+	}
+	if !suitesOcultasIntegradas(context.Background(), o, &e, root, ids, map[string]bool{"TestPrevio": true}, nada) {
+		t.Error("un rojo que la base ya traía frenó")
+	}
+
+	sealed.Write(root, a.ID, sealed.SuiteOculta{Content: "x\n", Archivo: "a_oculta.txt"})
+	o.Config.Pruebas = "test -f a_oculta.txt"
+	if !suitesOcultasIntegradas(context.Background(), o, &Entrega{}, root, ids, nil, nada) {
+		t.Fatal("el examen verde no aprobó")
+	}
+	if sealed.Exists(root, a.ID) || sealed.Exists(root, b.ID) {
+		t.Error("verde sin quemar")
+	}
+	if _, err := os.Stat(filepath.Join(root, "a_oculta.txt")); err == nil {
+		t.Error("la suite oculta quedó escrita en el árbol")
+	}
+}

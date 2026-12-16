@@ -16,6 +16,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/config"
 	"github.com/Pastranauwu/loom/internal/fronteras"
 	"github.com/Pastranauwu/loom/internal/room"
+	"github.com/Pastranauwu/loom/internal/sealed"
 	"github.com/Pastranauwu/loom/internal/state"
 	"github.com/Pastranauwu/loom/internal/task"
 )
@@ -259,12 +260,16 @@ func Run(ctx context.Context, o Opciones) Resultado {
 		}
 	}
 
-	// 8. suite_oculta — hidden test gate; skipped if no sealed suite
+	// 8. suite_oculta — hidden test gate; skipped if no sealed suite.
+	// En la entrega conjunta la juzga suitesOcultasIntegradas sobre lo
+	// integrado: aquí veía código que otra tarea ya reemplazó.
 	pruebas := o.Config.Pruebas
 	if pruebas == "" {
 		pruebas = o.Task.ListoCuando
 	}
-	if brecha, detalle, suiteOK := verificarSuiteOculta(ctx, o.Root, o.Room.Path, o.Task, pruebas, o.Timeout); detalle != "" {
+	if o.SuiteAlIntegrar && sealed.Exists(o.Root, o.Task.ID) {
+		apuntar(Paso{"suite_oculta", true, idioma.T("se corre sobre lo integrado")})
+	} else if brecha, detalle, suiteOK := verificarSuiteOculta(ctx, o.Root, o.Room.Path, o.Task, pruebas, o.Timeout); detalle != "" {
 		res.Brecha = brecha
 		if suiteOK {
 			apuntar(Paso{"suite_oculta", true, detalle})

@@ -164,7 +164,7 @@ func responsables(tareas []task.Task, pruebas []string) []string {
 		}
 	}
 	if len(ids) > 0 {
-		return ids
+		return masRecientes(tareas, ids)
 	}
 	// ningún módulo se llama como la prueba (una de integración, de punta
 	// a punta): responde la tarea que la escribió
@@ -175,7 +175,38 @@ func responsables(tareas []task.Task, pruebas []string) []string {
 			}
 		}
 	}
-	return ids
+	return masRecientes(tareas, ids)
+}
+
+// masRecientes quita de ids cada tarea de la que otra de ids depende,
+// directa o indirectamente: el código que reemplazó la última es suyo.
+func masRecientes(tareas []task.Task, ids []string) []string {
+	deps := map[string][]string{}
+	for _, t := range tareas {
+		deps[t.ID] = t.DependeDe
+	}
+	var alcanza func(desde, hasta string, visto map[string]bool) bool
+	alcanza = func(desde, hasta string, visto map[string]bool) bool {
+		for _, d := range deps[desde] {
+			if d == hasta {
+				return true
+			}
+			if !visto[d] {
+				visto[d] = true
+				if alcanza(d, hasta, visto) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	var quedan []string
+	for _, id := range ids {
+		if !slices.ContainsFunc(ids, func(o string) bool { return o != id && alcanza(o, id, map[string]bool{}) }) {
+			quedan = append(quedan, id)
+		}
+	}
+	return quedan
 }
 
 // raiz es el nombre de un archivo sin extensión ni marcas de prueba.

@@ -79,6 +79,20 @@ func TestRepararReabreALaAutoraDeUnaPruebaDeIntegracion(t *testing.T) {
 	}
 }
 
+// Cuando una tarea reemplazó el código de otra, la reparación va a la
+// más reciente de la cadena, no a la que ya nadie usa.
+func TestResponsablesEsLaMasRecienteDeLaCadena(t *testing.T) {
+	tareas := []task.Task{
+		{ID: "T-001", TocarSolo: []string{"src/pago.ts"}},
+		{ID: "T-002", TocarSolo: []string{"src/menu.ts"}, DependeDe: []string{"T-001"}},
+		{ID: "T-003", TocarSolo: []string{"src/pago.ts"}, DependeDe: []string{"T-002"}},
+		{ID: "T-004", TocarSolo: []string{"src/pago.ts"}},
+	}
+	if ids := responsables(tareas, []string{"tests/pago.test.ts"}); !slices.Equal(ids, []string{"T-003", "T-004"}) {
+		t.Fatalf("responsables = %v, quiero [T-003 T-004]", ids)
+	}
+}
+
 // up repara sola cuando hay una única responsable y solo una vez: una
 // tarea que ya trae la nota de reparación vuelve al humano.
 func TestAutoReparableSoloUnaResponsableYUnaVez(t *testing.T) {

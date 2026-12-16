@@ -562,6 +562,7 @@ func compuertasDelConjunto(ctx context.Context, o OpcionesEntrega, e *Entrega, p
 		return false
 	}
 	pruebas := strings.TrimSpace(o.Config.Pruebas)
+	var previos map[string]bool // rojos que ya traía la base
 	if pruebas == "" {
 		apuntar(Paso{"integradas", true, idioma.T("sin comando de pruebas en config.yml · no se verificó el conjunto")})
 	} else if crudo, salida, ok := correrPruebasCrudo(ctx, path, pruebas, o.Timeout); !ok {
@@ -582,9 +583,13 @@ func compuertasDelConjunto(ctx context.Context, o OpcionesEntrega, e *Entrega, p
 				"las tareas pasan por separado pero el conjunto falla · " + detalle + salida})
 			return false
 		}
+		previos = pruebasFallidas(crudo)
 		apuntar(Paso{"integradas", true, detalle})
 	} else {
 		apuntar(Paso{"integradas", true, pruebas})
+	}
+	if !suitesOcultasIntegradas(ctx, o, e, path, heredar, previos, apuntar) {
+		return false
 	}
 	for _, command := range o.Acceptance {
 		// las imágenes son del paso docker, fuera del sandbox y solo en release

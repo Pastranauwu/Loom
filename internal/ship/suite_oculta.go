@@ -7,6 +7,7 @@ import (
 	"github.com/Pastranauwu/loom/internal/idioma"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -175,4 +176,93 @@ func calcularBrecha(root, id string, hiddenPasaron, hiddenFallaron *int) *float6
 	visiblePct := float64(*last.TestsPasaron) / float64(visibleTotal) * 100
 	b := visiblePct - hiddenPct
 	return &b
+}
+
+// suitesOcultasIntegradas corre las suites selladas de las tareas
+// entregadas sobre lo integrado, una vez por comando: en la rama de cada
+// tarea juzgaban código que una tarea posterior ya había reemplazado.
+// Quema solo en verde; los rojos que ya traía la base (previos) no cuentan. En rojo el Fallo no nombra pruebas ni lleva la
+// salida: reparar no puede apuntar a un archivo que el cuarto no tiene, y
+// el examen no debe llegar al prompt del agente.
+func suitesOcultasIntegradas(ctx context.Context, o OpcionesEntrega, e *Entrega, path string, ids []string, previos map[string]bool, apuntar func(Paso)) bool {
+	var comandos []string
+	porComando := map[string][]task.Task{}
+	for _, t := range o.Tareas {
+		if !slices.Contains(ids, t.ID) || !sealed.Exists(o.Root, t.ID) {
+			continue
+		}
+		pruebas := strings.TrimSpace(o.Config.Pruebas)
+		if pruebas == "" {
+			pruebas = t.ListoCuando
+		}
+		if _, ok := porComando[pruebas]; !ok {
+			comandos = append(comandos, pruebas)
+		}
+		porComando[pruebas] = append(porComando[pruebas], t)
+	}
+	for _, pruebas := range comandos {
+		tareas := porComando[pruebas]
+		var nombres, escritas []string
+		var suites []sealed.SuiteOculta
+		for _, t := range tareas {
+			s, err := sealed.Read(o.Root, t.ID)
+			if err != nil {
+				apuntar(Paso{"suite oculta", false, t.ID + " · error leyendo suite sellada · " + err.Error()})
+				return false
+			}
+			nombres = append(nombres, t.ID)
+			suites = append(suites, s)
+		}
+		ok, crudo := func() (bool, string) {
+			defer func() {
+				for _, p := range escritas {
+					_ = os.Remove(p)
+				}
+			}()
+			for _, s := range suites {
+				for _, a := range s.Ocultas() {
+					abs := filepath.Join(path, filepath.FromSlash(a.Archivo))
+					if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+						return false, err.Error()
+					}
+					if err := os.WriteFile(abs, []byte(a.Content), 0o644); err != nil {
+						return false, err.Error()
+					}
+					escritas = append(escritas, abs)
+				}
+			}
+			crudo, _, ok := correrPruebasCrudo(ctx, path, pruebas, o.Timeout)
+			return ok, crudo
+		}()
+		lista := strings.Join(nombres, ", ")
+		if !ok && len(previos) > 0 {
+			// con la base ya roja solo cuentan los fallos que ella no tenía
+			fallos := pruebasFallidas(crudo)
+			ok = len(fallos) > 0
+			for f := range fallos {
+				ok = ok && previos[f]
+			}
+		}
+		if ok {
+			for _, t := range tareas {
+				_ = sealed.Burn(o.Root, t.ID)
+			}
+			apuntar(Paso{"suite oculta", true, lista})
+			continue
+		}
+		var logs []string
+		for _, t := range tareas {
+			if ruta := guardarSalidaOculta(o.Root, t.ID, pruebas, crudo); ruta != "" {
+				logs = append(logs, ruta)
+			}
+		}
+		detalle := fmt.Sprintf(idioma.T("la suite oculta de %s falla sobre lo integrado"), lista)
+		if len(logs) > 0 {
+			detalle += " · " + idioma.T("detalle en") + " " + strings.Join(logs, ", ")
+		}
+		e.Fallo = &Fallo{Paso: "suite oculta", Comando: pruebas, Salida: detalle}
+		apuntar(Paso{"suite oculta", false, detalle + " · " + tail(crudo)})
+		return false
+	}
+	return true
 }
