@@ -2,7 +2,7 @@
 
 Qué trajo cada versión, en una línea. Lo anterior a v1.2.0 está contado en `docs/HISTORIA.md`.
 
-## Sin publicar
+## v2.17.0 (16 dic 2026)
 
 - `loom ide`: F5 abre un chat nuevo con un resumen breve (qué se hace, qué ya funciona, qué falta), también al cambiar de CLI; el panel avisa cuando el contexto se llena. El tech lead responde en el idioma del humano.
 - El tech lead delega por defecto cada arreglo como tarea ligera, en vez de editar él mismo.
